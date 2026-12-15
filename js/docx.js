@@ -1,4 +1,4 @@
-/* Generator DOCX Berita Acara v1.0.0 — tanpa pustaka.
+/* Generator DOCX Berita Acara v1.0.1 — tanpa pustaka.
  * ZIP metode store + CRC32 sendiri; OOXML disusun sebagai teks XML.
  * Profil draf SK 238/2022: A4, Arial 12, spasi 1,5, margin atas 3 cm,
  * bawah 3 cm, kiri 5 cm, kanan 1,5 cm, header/footer 1,27 cm, alinea
@@ -69,6 +69,11 @@
     var xml = '<w:pPr>';
     if (opt.keepNext) xml += '<w:keepNext/>';
     if (opt.keepLines) xml += '<w:keepLines/>';
+    if (Array.isArray(opt.tabs) && opt.tabs.length) {
+      xml += '<w:tabs>' + opt.tabs.map(function (pos) {
+        return '<w:tab w:val="left" w:pos="' + pos + '"/>';
+      }).join('') + '</w:tabs>';
+    }
     xml += '<w:spacing w:before="' + (opt.before || 0) + '" w:after="' + (opt.after || 0) +
       '" w:line="360" w:lineRule="auto"/>';
     if (opt.firstLine || opt.left || opt.hanging) {
@@ -100,7 +105,8 @@
       '<w:bottom w:w="0" w:type="dxa"/><w:right w:w="80" w:type="dxa"/></w:tblCellMar></w:tblPr><w:tblGrid>' +
       lebarKolom.map(function (l) { return '<w:gridCol w:w="' + l + '"/>'; }).join('') + '</w:tblGrid>';
     baris.forEach(function (b) {
-      xml += '<w:tr>' + (b.header ? '<w:trPr><w:tblHeader w:val="true"/><w:cantSplit/></w:trPr>' : '') +
+      xml += '<w:tr>' + ((b.header || b.cantSplit)
+        ? '<w:trPr>' + (b.header ? '<w:tblHeader w:val="true"/>' : '') + '<w:cantSplit/></w:trPr>' : '') +
         b.cells.map(function (sel, i) {
           return '<w:tc><w:tcPr><w:tcW w:w="' + lebarKolom[i] + '" w:type="dxa"/><w:vAlign w:val="top"/></w:tcPr>' +
             (sel || '<w:p>' + pPrXml({}) + '</w:p>') + '</w:tc>';
@@ -112,6 +118,21 @@
   function blockXml(block) {
     if (!block || typeof block !== 'object') return '';
     switch (block.type) {
+      case 'status':
+        return paragrafXml(block, { align: 'center', keepNext: true, run: { bold: true, underline: true } });
+      case 'details': {
+        /* Label dan titik dua memakai tab stop tetap, bukan spasi. */
+        var butir = Array.isArray(block.items) ? block.items : [];
+        return butir.map(function (item, i) {
+          item = item || {};
+          var awalan = block.ordered ? (i + 1) + '.\t' : '';
+          return paragrafXml({ text: awalan + str(item.label) + '\t: ' + str(item.value) }, {
+            align: 'left', left: INDENT,
+            hanging: block.ordered ? cm(0.75) : 0,
+            tabs: block.ordered ? [INDENT, cm(6.5)] : [cm(6.5)]
+          });
+        }).join('');
+      }
       case 'title':
         return paragrafXml(block, { align: 'center', keepNext: true, run: { bold: true } });
       case 'center':
@@ -158,7 +179,7 @@
             '<w:p>' + pPrXml({}) + '</w:p><w:p>' + pPrXml({}) + '</w:p><w:p>' + pPrXml({}) + '</w:p>' +
             paragrafXml({ text: str(sisi.name) }, { align: 'left', run: { bold: true, underline: true } });
         }
-        return tabelXml([k, r], [{ cells: [sel(block.left), sel(block.right)] }]);
+        return tabelXml([k, r], [{ cantSplit: true, cells: [sel(block.left), sel(block.right)] }]);
       }
       case 'paragraph':
       default:
@@ -207,6 +228,9 @@
     '<w:rPr><w:rFonts w:ascii="Arial" w:hAnsi="Arial" w:cs="Arial"/><w:sz w:val="24"/><w:szCs w:val="24"/></w:rPr></w:style>' +
     '</w:styles>';
 
+  var SETTINGS = '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>\n' +
+    '<w:settings ' + NS + '><w:updateFields w:val="true"/></w:settings>';
+
   var CONTENT_TYPES = '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>\n' +
     '<Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types">' +
     '<Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/>' +
@@ -214,6 +238,7 @@
     '<Override PartName="/word/document.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.document.main+xml"/>' +
     '<Override PartName="/word/styles.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.styles+xml"/>' +
     '<Override PartName="/word/footer1.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.footer+xml"/>' +
+    '<Override PartName="/word/settings.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.settings+xml"/>' +
     '<Override PartName="/docProps/core.xml" ContentType="application/vnd.openxmlformats-package.core-properties+xml"/>' +
     '</Types>';
 
@@ -227,6 +252,7 @@
     '<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">' +
     '<Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/styles" Target="styles.xml"/>' +
     '<Relationship Id="rId2" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/footer" Target="footer1.xml"/>' +
+    '<Relationship Id="rId3" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/settings" Target="settings.xml"/>' +
     '</Relationships>';
 
   function coreXml(meta) {
@@ -320,7 +346,8 @@
       { name: 'word/document.xml', content: documentXml(blocks) },
       { name: 'word/_rels/document.xml.rels', content: DOCUMENT_RELS },
       { name: 'word/styles.xml', content: STYLES },
-      { name: 'word/footer1.xml', content: footerXml(meta) }
+      { name: 'word/footer1.xml', content: footerXml(meta) },
+      { name: 'word/settings.xml', content: SETTINGS }
     ]);
   }
   function createBlob(blocks, meta) {

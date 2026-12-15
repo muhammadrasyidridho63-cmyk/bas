@@ -1,4 +1,4 @@
-/* BA Sidang v1.0.0 — frontend statis (GitHub Pages) untuk GAS REST.
+/* BA Sidang v1.0.1 — frontend statis (GitHub Pages) untuk GAS REST.
  * Kontrak: KONTRAK-INTEGRASI.md. Templat: window.BA_TEMPLATES (templates.js).
  * DOCX: window.BA_DOCX (docx.js). Tanpa CDN, tanpa mode demo, tanpa data nyata.
  *
@@ -12,6 +12,7 @@
 (function () {
   "use strict";
 
+  var VERSI_FRONTEND = "1.0.1";
   var API = window.BA_API;
   var CFG = window.BA_CONFIG || {};
   var $ = function (s, r) { return (r || document).querySelector(s); };
@@ -1179,6 +1180,9 @@
     d.kehadiran = arr(d.kehadiran); d.narasi = arr(d.narasi);
     d.peringatanDiabaikan = arr(d.peringatanDiabaikan);
     d.snapshot = d.snapshot || {};
+    if (!d.fields.jamPersidangan && d.snapshot.agenda && d.snapshot.agenda.jam) {
+      d.fields.jamPersidangan = d.snapshot.agenda.jam;
+    }
     return d;
   }
   function khususPemeriksaan(d) { return d.preset === "S11" || d.preset === "S12"; }
@@ -1528,6 +1532,13 @@
   function gambarBlok(b) {
     switch (b.type) {
       case "spacer": return '<div class="b-spacer"></div>';
+      case "status": return '<p class="b-status">' + runsHtml(b) + "</p>";
+      case "details":
+        return '<div class="b-details">' + arr(b.items).map(function (x, i) {
+          x = x || {};
+          return '<div class="b-detail"><span>' + esc((b.ordered ? (i + 1) + ". " : "") + (x.label || "")) +
+            "</span><span>:</span><span>" + esc(x.value || "") + "</span></div>";
+        }).join("") + "</div>";
       case "list": {
         var tag = b.ordered ? "ol" : "ul";
         return "<" + tag + gayaBlok(b) + ">" + arr(b.items).map(function (x) {
@@ -1553,10 +1564,14 @@
     }
   }
   function footerDokumen(d) {
+    var t = templat();
+    if (t && t.utils && typeof t.utils.footerText === "function") return t.utils.footerText(clone(d));
     var agenda = (d.snapshot && d.snapshot.agenda) || {};
     var perkara = (d.snapshot && d.snapshot.perkara) || {};
-    var tahap = agenda.tahap === "persiapan" || /^PP/.test(d.preset || "") ? "BA PP" : "BA Sidang";
-    return tahap + (agenda.nomorUrut ? " Ke-" + agenda.nomorUrut : "") + " | " + (perkara.nomorLengkap || "");
+    var tahap = agenda.tahap === "persiapan" || /^PP/.test(d.preset || "") ? "BA PP" : "BA Persidangan";
+    return tahap + (agenda.nomorUrut ? " Ke-" + agenda.nomorUrut : "") +
+      (perkara.nomorLengkap ? " | Nomor " + perkara.nomorLengkap : "") +
+      (d.status === "final" ? "" : " | DRAF — BELUM FINAL");
   }
   function tabPratinjau(d) {
     var isi;
@@ -2479,6 +2494,7 @@
       "<tr><th>Nama pengguna</th><td>" + esc(u.username || "") + "</td></tr>" +
       "<tr><th>Peran</th><td>" + esc(u.peran === "ADMIN" ? "Admin" : "Panitera Pengganti") + "</td></tr>" +
       "<tr><th>Versi server</th><td>" + esc(boot().version || "—") + "</td></tr>" +
+      "<tr><th>Versi frontend</th><td>" + esc(VERSI_FRONTEND) + "</td></tr>" +
       "<tr><th>Templat</th><td>" + esc((templat() && templat().VERSION) || "tidak termuat") + "</td></tr>" +
       "<tr><th>Data nyata</th><td><strong>Terkunci (false)</strong></td></tr>" +
       "<tr><th>Gemini / Groq</th><td>" + esc((set.geminiModel || "—") + " / " + (set.groqModel || "—")) + "</td></tr>" +

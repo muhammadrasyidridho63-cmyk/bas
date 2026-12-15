@@ -200,6 +200,9 @@ fieldset { border: 0; margin: 0; padding: 0; min-width: 0; }
 }
 .lembar p { margin: 0; }
 .lembar .b-title { text-align: center; font-weight: bold; text-transform: uppercase; }
+.lembar .b-status { text-align: center; font-weight: bold; text-decoration: underline; letter-spacing: .04em; }
+.lembar .b-details { margin-left: 1.5cm; }
+.lembar .b-detail { display: grid; grid-template-columns: 5cm .35cm minmax(0, 1fr); }
 .lembar .b-center { text-align: center; }
 .lembar .b-heading { font-weight: bold; margin-top: .6em; }
 .lembar .b-paragraph { text-align: justify; }

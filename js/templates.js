@@ -1,4 +1,4 @@
-/* Mesin templat Berita Acara PTUN v1.0.0
+/* Mesin templat Berita Acara PTUN v1.0.1
  * 20 preset (PP1-PP5, S1-S15) sebagai kombinasi modul bersama berparameter,
  * mengikuti struktur SK Dirjen Badimiltun 238/2022 sebagaimana diringkas pada
  * PRD v1.0 Bagian 9-14. Redaksi fungsional disusun ulang; salah salin-tempel
@@ -20,7 +20,7 @@
 })(typeof window !== 'undefined' ? window : null, function () {
   'use strict';
 
-  var VERSION = '1.0.0';
+  var VERSION = '1.0.1';
 
   /* ============================== utils ============================== */
 
@@ -489,7 +489,9 @@
       F('modePersidangan', 'Mode pemeriksaan/persidangan', 'select',
         { options: ['fisik', 'elektronik', 'pemeriksaan setempat', 'daring', 'hibrida'],
           help: 'Diwariskan dari agenda; varian di luar pola SK terlihat sebagai penyimpangan.' }),
-      F('tempatPersidangan', 'Tempat/sistem/lokasi', 'text', { help: 'Diwariskan dari agenda snapshot dan dapat dikoreksi per dokumen.' })
+      F('tempatPersidangan', 'Tempat/sistem/lokasi', 'text', { help: 'Diwariskan dari agenda snapshot dan dapat dikoreksi per dokumen.' }),
+      F('jamPersidangan', 'Pukul pemeriksaan/persidangan', 'time',
+        { help: 'Diwariskan dari agenda snapshot; isi/koreksi di sini bila agenda lama belum memuat jam. Aplikasi tidak menebak jam.' })
     ];
   }
   function fieldBersamaAkhir(code) {
@@ -588,12 +590,20 @@
       : (ctx.preset && ctx.preset.stage === 'persiapan' ? 'BERITA ACARA PEMERIKSAAN PERSIAPAN' : 'BERITA ACARA PERSIDANGAN');
     return dasar + (isFilled(ctx.nomorUrut) ? ' (Ke-' + ctx.nomorUrut + ')' : '');
   }
+  function jamDokumen(ctx) { return str(ctx.fields.jamPersidangan) || str(ctx.agenda.jam); }
+  function labelStatusDokumen(status) {
+    status = str(status).toLowerCase();
+    if (status === 'final') return '';
+    if (status === 'dibatalkan') return 'DIBATALKAN — BUKAN DOKUMEN FINAL';
+    return 'DRAF — BELUM FINAL';
+  }
   function footerText(doc) {
     var ctx = konteks(doc);
     var jenis = doc && doc.preset === 'S13' ? 'BA Pemeriksaan Setempat'
       : (ctx.preset && ctx.preset.stage === 'persiapan' ? 'BA PP' : 'BA Persidangan');
     if (isFilled(ctx.nomorUrut)) jenis += ' Ke-' + ctx.nomorUrut;
-    return jenis + (ctx.nomorPerkara ? ' | Nomor ' + ctx.nomorPerkara : '');
+    var label = labelStatusDokumen(ctx.doc.status);
+    return jenis + (ctx.nomorPerkara ? ' | Nomor ' + ctx.nomorPerkara : '') + (label ? ' | ' + label : '');
   }
 
   /* ========================= defaultFields ========================= */
@@ -613,6 +623,7 @@
     hasil.modePersidangan = /sistem informasi/i.test(str(agenda.tempat)) ? 'elektronik' : MODE_BAWAAN[code];
     hasil.tempatPersidangan = str(agenda.tempat) || str(agenda.ruang) ||
       (hasil.modePersidangan === 'elektronik' ? SISTEM : '');
+    hasil.jamPersidangan = str(agenda.jam);
     if (code !== 'S15') {
       hasil.agendaBerikutnya = preset.nextAgenda || '';
       hasil.jamBerikutnya = str(agenda.jam);
@@ -667,7 +678,10 @@
   }
 
   function blokKepala(ctx) {
-    var blocks = [{ type: 'title', text: judulDokumen(ctx.doc), bold: true, align: 'center' }];
+    var blocks = [];
+    var label = labelStatusDokumen(ctx.doc.status);
+    if (label) blocks.push({ type: 'status', text: label, bold: true, underline: true, align: 'center' });
+    blocks.push({ type: 'title', text: judulDokumen(ctx.doc), bold: true, align: 'center' });
     if (ctx.nomorPerkara) blocks.push({ type: 'center', text: 'Nomor ' + ctx.nomorPerkara, bold: true });
     blocks.push({ type: 'spacer' });
     return blocks;
@@ -720,7 +734,7 @@
     var tempat = tempatDokumen(ctx);
     if (tempat) kalimat += (modeDokumen(ctx) === 'elektronik' ? ' melalui ' : ' bertempat di ') + tempat;
     if (str(a.tanggal)) kalimat += ' pada hari ' + formatHariTanggal(a.tanggal);
-    if (str(a.jam)) kalimat += ', pukul ' + formatJam(a.jam, ctx.zona);
+    if (jamDokumen(ctx)) kalimat += ', pukul ' + formatJam(jamDokumen(ctx), ctx.zona);
     kalimat += ', dalam sengketa antara:';
     return [P(kalimat)];
   }
@@ -792,16 +806,16 @@
     var s = susunan(ctx), persiapan = ctx.preset && ctx.preset.stage === 'persiapan';
     var baris = [];
     if (s.mode === 'tunggal') {
-      if (str(s.hakimTunggal)) baris.push('Hakim Tunggal : ' + str(s.hakimTunggal).toUpperCase());
+      if (str(s.hakimTunggal)) baris.push({ label: 'Hakim Tunggal', value: str(s.hakimTunggal).toUpperCase() });
     } else {
-      if (str(s.ketua)) baris.push('Hakim Ketua Sidang : ' + str(s.ketua).toUpperCase());
-      if (str(s.anggota1)) baris.push('Hakim Anggota I : ' + str(s.anggota1).toUpperCase());
-      if (str(s.anggota2)) baris.push('Hakim Anggota II : ' + str(s.anggota2).toUpperCase());
+      if (str(s.ketua)) baris.push({ label: 'Hakim Ketua Sidang', value: str(s.ketua).toUpperCase() });
+      if (str(s.anggota1)) baris.push({ label: 'Hakim Anggota I', value: str(s.anggota1).toUpperCase() });
+      if (str(s.anggota2)) baris.push({ label: 'Hakim Anggota II', value: str(s.anggota2).toUpperCase() });
     }
-    if (str(s.pp)) baris.push('Panitera Pengganti : ' + str(s.pp).toUpperCase());
+    if (str(s.pp)) baris.push({ label: 'Panitera Pengganti', value: str(s.pp).toUpperCase() });
     if (!baris.length) return [];
     return [{ type: 'heading', text: persiapan ? 'Susunan Pemeriksaan Persiapan:' : 'Susunan Persidangan:', underline: true },
-      { type: 'list', items: baris, ordered: true }];
+      { type: 'details', items: baris, ordered: true }];
   }
 
   function blokKehadiran(ctx) {
@@ -863,11 +877,11 @@
     var blocks = [P('Kemudian ' + ketuaLabel(ctx) + ' menunda ' +
       (persiapan ? 'pemeriksaan persiapan' : 'persidangan') + ' ini sampai dengan:')];
     var baris = [];
-    if (str(f.tanggalBerikutnya)) baris.push('Hari/tanggal : ' + formatHariTanggal(f.tanggalBerikutnya));
-    if (str(f.jamBerikutnya)) baris.push('Pukul : ' + formatJam(f.jamBerikutnya, ctx.zona));
-    if (str(f.tempatBerikutnya)) baris.push('Tempat : ' + str(f.tempatBerikutnya));
-    if (acara) baris.push('Acara : ' + acara);
-    blocks.push({ type: 'list', items: baris, ordered: false });
+    if (str(f.tanggalBerikutnya)) baris.push({ label: 'Hari/tanggal', value: formatHariTanggal(f.tanggalBerikutnya) });
+    if (str(f.jamBerikutnya)) baris.push({ label: 'Pukul', value: formatJam(f.jamBerikutnya, ctx.zona) });
+    if (str(f.tempatBerikutnya)) baris.push({ label: 'Tempat', value: str(f.tempatBerikutnya) });
+    if (acara) baris.push({ label: 'Acara', value: acara });
+    blocks.push({ type: 'details', items: baris, ordered: false });
     if (str(f.caraPemberitahuan) && f.caraPemberitahuan !== 'belum dipilih') {
       blocks.push(P(f.caraPemberitahuan === PEMBERITAHUAN[1]
         ? 'Penundaan ini diberitahukan kepada para pihak melalui Sistem Informasi Pengadilan'
@@ -1205,7 +1219,7 @@
   function identitasOrang(o) {
     var id = Object.assign({}, o, o.identitas || {});
     var baris = [];
-    function tambah(label, nilai) { if (str(nilai)) baris.push(label + ' : ' + str(nilai)); }
+    function tambah(label, nilai) { if (str(nilai)) baris.push({ label: label, value: str(nilai) }); }
     tambah('Nama lengkap', id.nama || o.nama);
     var lahir = [str(id.tempatLahir), str(id.tanggalLahir) ? formatTanggal(id.tanggalLahir) : ''].filter(Boolean).join(', ');
     tambah('Tempat/tanggal lahir', lahir);
@@ -1226,7 +1240,8 @@
     var pengaju = str(o.pengaju);
     blocks.push(P('Selanjutnya dipanggil masuk ' + jenis.toLowerCase() +
       (pengaju ? ' yang diajukan oleh ' + pengaju : '') + ', yaitu:'));
-    daftarBila(blocks, identitasOrang(o), false);
+    var identitas = identitasOrang(o);
+    if (identitas.length) blocks.push({ type: 'details', items: identitas, ordered: false });
     if (str(o.hubungan)) paragrafTeksBebas(blocks, o.hubungan);
     if (o.keberatanAda === true || o.keberatanAda === 'ada') {
       blocks.push(P('Pihak lawan mengajukan keberatan atas pemeriksaan ' + jenis.toLowerCase() + ' tersebut' +
@@ -1458,6 +1473,7 @@
     /* --- bersama --- */
     if (!ctx.doc.snapshot || !ctx.snap.perkara) halang('snapshot', 'Snapshot perkara belum tersedia.');
     if (!ctx.nomorPerkara) halang('nomorPerkara', 'Nomor perkara belum terisi pada snapshot.');
+    if (!jamDokumen(ctx)) halang('jamPersidangan', 'Pukul pemeriksaan/persidangan belum diisi. Isi dari agenda atau field dokumen; aplikasi tidak menebak jam.');
     if (!isFilled(ctx.nomorUrut)) ingat('nomorUrut', 'Nomor urut berita acara belum terisi; judul tidak memuat (Ke-n).');
     var pihak = pihakTerurut(ctx);
     if (!pihak.some(function (p) { return peringkatKedudukan(p.kedudukan) === 1; })) {
@@ -1682,6 +1698,7 @@
       rentangBukti: rentangBukti,
       judulDokumen: judulDokumen,
       footerText: footerText,
+      labelStatusDokumen: labelStatusDokumen,
       tampilField: tampilField
     }
   };
