@@ -149,7 +149,13 @@
     _kirim: function (action, data, o, coba) {
       var self = this;
       var ctrl = (typeof AbortController !== "undefined") ? new AbortController() : null;
-      var batas = o.batasMs || (action === "jobRun" ? 240000 : action === "audioData" || action === "audioPart" ? 120000 : 60000);
+      /* audioFinalize/jobRun boleh bekerja sampai anggaran backend 4,5 menit
+         (270.000 ms) lalu menjawab pending/checkpoint, jadi batas browser
+         wajib di atasnya: 330.000 ms memberi ruang antre GAS + jaringan,
+         tetapi tetap di bawah batas eksekusi GAS 6 menit (360.000 ms)
+         supaya tab tidak menunggu eksekusi yang pasti sudah mati.
+         (v1.2.0: audioFinalize kena 60 detik, jobRun 240 detik.) */
+      var batas = o.batasMs || (action === "audioFinalize" || action === "jobRun" ? 330000 : action === "audioData" || action === "audioPart" ? 120000 : 60000);
       var timer = setTimeout(function () { if (ctrl) ctrl.abort(); }, batas);
       var t0 = Date.now();
       return fetch(this.url(), {
@@ -190,9 +196,15 @@
         }
         self.putus = true;
         self.kabari();
-        throw ApiError("JARINGAN", err && err.name === "AbortError"
-          ? "Server tidak merespons dalam batas waktu. Periksa koneksi lalu coba lagi; untuk simpan, segarkan dulu sebelum mengulang agar tidak ganda."
+        /* Timeout dibedakan dari jaringan putus: membatalkan fetch di browser
+           tidak menghentikan eksekusi GAS, jadi layar tidak boleh menyatakan
+           pekerjaannya gagal atau menyuruh mengulang dari awal. */
+        var habisWaktu = !!(err && err.name === "AbortError");
+        var galat = ApiError(habisWaktu ? "TIMEOUT" : "JARINGAN", habisWaktu
+          ? "Batas waktu menunggu di browser ini habis, tetapi server mungkin masih memproses permintaan ini. Periksa keadaan terakhirnya lebih dulu sebelum mengulang apa pun agar tidak ganda."
           : "Tidak dapat terhubung ke server GAS. Periksa koneksi internet.");
+        galat.timeout = habisWaktu;
+        throw galat;
       });
     },
 

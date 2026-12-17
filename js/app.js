@@ -1,4 +1,4 @@
-/* BA Sidang v1.2.0 — frontend statis (GitHub Pages) untuk GAS REST.
+/* BA Sidang v1.2.1 — frontend statis (GitHub Pages) untuk GAS REST.
  * Kontrak: KONTRAK-INTEGRASI.md. Templat: window.BA_TEMPLATES (templates.js).
  * DOCX: window.BA_DOCX (docx.js). Tanpa CDN, tanpa mode demo, tanpa data nyata.
  *
@@ -12,7 +12,7 @@
 (function () {
   "use strict";
 
-  var VERSI_FRONTEND = "1.2.0";
+  var VERSI_FRONTEND = "1.2.1";
   var PG = window.BA_PENGAMANAN || null; /* js/pengamanan.js; hilang = fail-closed */
   var API = window.BA_API;
   var CFG = window.BA_CONFIG || {};
@@ -694,7 +694,7 @@
     API.bersihkanCache();
     S.boot = null; S.draf = { kasus: null, dokumen: null, job: null, pengguna: null, master: null, pengaturan: null, unggah: null };
     S.drafId = {}; S.kotor = false; S.audit = null; S.unggahBerjalan = null; S.unggahKeadaan = null;
-    S.finalizeTertunda = null; S.jobJalan = null; S.memeriksaJob = null; S.jobGalat = {}; S.galatStatusJob = null; S.audioMuat = null; S.berkasAudio = null;
+    hapusFinalizeTertunda(); S.jobJalan = null; S.memeriksaJob = null; S.jobGalat = {}; S.galatStatusJob = null; S.audioMuat = null; S.berkasAudio = null;
     Object.keys(S.audioUrl).forEach(function (k) { URL.revokeObjectURL(S.audioUrl[k]); });
     S.audioUrl = {};
     hentikanPolling();
@@ -1967,6 +1967,61 @@
     return '<div class="progres" role="progressbar" aria-label="' + esc(label) + '" aria-valuemin="0" aria-valuemax="100" aria-valuenow="' +
       persen + '"><div style="width:' + persen + '%"></div></div>';
   }
+  /* ---- Finalize tertunda yang bertahan sesudah reload (v1.2.1) ----
+     v1.2.0 hanya memegangnya di memori tab: timeout penyelesaian lalu
+     reload menghapus satu-satunya jalan melanjutkan checkpoint server,
+     padahal berkasnya bisa saja selesai di server sesudahnya. Penanda
+     disimpan di sessionStorage tab ini SEBELUM panggilan audioFinalize
+     pertama (reload di tengah panggilan pun pulih), terikat nama pengguna
+     yang sedang masuk, dan sengaja TANPA nama berkas dan TANPA token:
+     hanya {v, uploadId, parts, pengguna, dibuatPada}. Umur maksimum 24 jam;
+     data rusak/tidak cocok/kedaluwarsa dibuang diam-diam tanpa error.
+     Dibersihkan saat sukses, batal, ganti perkara/berkas, unggahan baru,
+     dan keluar/sesi berakhir (semua lewat hapusFinalizeTertunda). */
+  var KUNCI_FINALIZE = "ba_finalize_tertunda_v1";
+  var MAKS_FINALIZE_MS = 24 * 60 * 60 * 1000;
+  function hapusFinalizeTertunda() {
+    S.finalizeTertunda = null;
+    try { sessionStorage.removeItem(KUNCI_FINALIZE); } catch (e) { /* storage ditolak: memori saja */ }
+  }
+  function simpanFinalizeTertunda(uploadId, jumlah, nama, dibuatPada) {
+    var pengguna = String(saya().username || "");
+    S.finalizeTertunda = { uploadId: uploadId, parts: jumlah, nama: nama || "", pengguna: pengguna,
+      dibuatPada: dibuatPada || Date.now() };
+    if (!pengguna) return; /* tanpa identitas tidak dipersistensikan */
+    try {
+      sessionStorage.setItem(KUNCI_FINALIZE, JSON.stringify({ v: 1, uploadId: uploadId, parts: jumlah,
+        pengguna: pengguna, dibuatPada: S.finalizeTertunda.dibuatPada }));
+    } catch (e) { /* kuota/storage ditolak: tombol memori tetap ada */ }
+  }
+  function pulihkanFinalizeTertunda() {
+    if (S.unggahBerjalan || S.unggahKeadaan || !serverAudioBesar()) return;
+    var pengguna = String(saya().username || "");
+    if (S.finalizeTertunda) {
+      if (pengguna && S.finalizeTertunda.pengguna && S.finalizeTertunda.pengguna !== pengguna) hapusFinalizeTertunda();
+      else return;
+    }
+    if (!pengguna) return;
+    var mentah = null;
+    try { mentah = sessionStorage.getItem(KUNCI_FINALIZE); } catch (e) { return; }
+    if (!mentah) return;
+    var d = null;
+    try { d = JSON.parse(mentah); } catch (e) { d = null; }
+    var kini = Date.now();
+    var sah = d && typeof d === "object" && !Array.isArray(d) && d.v === 1 &&
+      typeof d.uploadId === "string" && d.uploadId.trim().length > 0 && d.uploadId.length <= 300 &&
+      typeof d.parts === "number" && isFinite(d.parts) && Math.floor(d.parts) === d.parts && d.parts >= 1 && d.parts <= 1000 &&
+      d.pengguna === pengguna &&
+      typeof d.dibuatPada === "number" && isFinite(d.dibuatPada) && d.dibuatPada > 0 &&
+      kini - d.dibuatPada <= MAKS_FINALIZE_MS && d.dibuatPada - kini <= 5 * 60 * 1000;
+    if (!sah) { hapusFinalizeTertunda(); return; }
+    S.finalizeTertunda = { uploadId: d.uploadId, parts: d.parts, nama: "", pengguna: pengguna, dibuatPada: d.dibuatPada };
+    S.unggahKeadaan = { jenis: "galat", judul: "Penyelesaian unggahan sebelumnya belum terbukti selesai.",
+      teks: "Tab ini memegang penanda penyelesaian unggahan yang belum terbukti selesai (nama berkas tidak disimpan). " +
+        "Server mungkin sudah atau masih menyelesaikannya. Periksa daftar audio lebih dulu; jangan unggah ulang berkas yang sama. " +
+        "Bila berkasnya belum ada, lanjutkan penyelesaian unggahan ini dari checkpoint server. Belum ada yang dikirim ke penyedia AI.",
+      lanjutFinalize: true };
+  }
   /* Panel unggah menetap di formulir (bukan toast): kemajuan, selesai, galat,
      dan jalan keluar yang benar-benar ada tetap terlihat sesudah render ulang. */
   function panelUnggahHtml() {
@@ -1993,6 +2048,7 @@
   function layarAudio() {
     S.gambarUlang = layarAudio;
     if (!S.draf.unggah) S.draf.unggah = { caseId: "", documentId: "", personId: "" };
+    pulihkanFinalizeTertunda(); /* reload tab yang sama: tombol Lanjutkan kembali */
     var u = S.draf.unggah;
     var k = S.unggahKasus && S.unggahKasus.id === u.caseId ? S.unggahKasus : null;
     var mati = S.unggahBerjalan ? " disabled" : ""; /* yang terkirim tidak berubah di tengah jalan */
@@ -2053,7 +2109,7 @@
 
   UBAH["unggah-kasus"] = function (el) {
     S.draf.unggah.caseId = el.value; S.draf.unggah.documentId = ""; S.draf.unggah.personId = ""; S.unggahKasus = null;
-    S.setujuUnggah = false; S.unggahKeadaan = null; S.finalizeTertunda = null; /* pernyataan tidak pindah antarperkara */
+    S.setujuUnggah = false; S.unggahKeadaan = null; hapusFinalizeTertunda(); /* pernyataan tidak pindah antarperkara */
     if (el.value) {
       API.baca("caseGet", { id: el.value }).then(function (d) {
         S.unggahKasus = lengkapiKasus(clone(d.case || d));
@@ -2068,7 +2124,7 @@
   UBAH["berkas-audio"] = function (el) {
     var f = el.files && el.files[0];
     S.berkasAudio = f || null; S.durasiAudio = 0;
-    S.setujuUnggah = false; S.unggahKeadaan = null; S.finalizeTertunda = null; var pw = $("#panel-unggah"); if (pw) pw.innerHTML = ""; /* pernyataan tidak pindah antarberkas */
+    S.setujuUnggah = false; S.unggahKeadaan = null; hapusFinalizeTertunda(); var pw = $("#panel-unggah"); if (pw) pw.innerHTML = ""; /* pernyataan tidak pindah antarberkas */
     var centang = $("#setuju-unggah"); if (centang) centang.checked = false;
     S.galatBerkas = galatBerkasDari(f);
     var galat = $("#galat-berkas");
@@ -2116,13 +2172,13 @@
 
   function jeda(ms) { return new Promise(function (ok) { setTimeout(ok, ms); }); }
   function panelBatalUnggah() {
-    S.unggahBerjalan = null; S.finalizeTertunda = null; sibuk("");
+    S.unggahBerjalan = null; hapusFinalizeTertunda(); sibuk("");
     aturKeadaanUnggah({ jenis: "batal", judul: "Unggahan dibatalkan.",
       teks: "Berkas ini belum dinyatakan utuh tersimpan dan belum dikirim ke penyedia AI. Potongan sementara yang sudah sampai ke server tidak dijanjikan sudah dibersihkan." });
     rerender();
   }
   function unggahSukses(d) {
-    S.unggahBerjalan = null; S.finalizeTertunda = null; sibuk("");
+    S.unggahBerjalan = null; hapusFinalizeTertunda(); sibuk("");
     perbaruiBoot({ audios: d.audios });
     var audioId = d.audio && d.audio.id;
     S.berkasAudio = null; S.durasiAudio = 0; S.setujuUnggah = false; S.galatBerkas = "";
@@ -2142,27 +2198,45 @@
      server memastikan berkas utuh. */
   function selesaikanUnggahan(keadaan, uploadId, jumlah, nama) {
     if (keadaan.batal) { panelBatalUnggah(); return Promise.resolve(null); }
+    /* Penanda tertunda ditulis sebelum panggilan, bukan sesudah galat:
+       reload/timeout di tengah penyelesaian tidak menghilangkan jalan
+       melanjutkan. dibuatPada percobaan pertama dipertahankan supaya
+       kedaluwarsa 24 jam tidak diperpanjang tiap panggilan pending. */
+    var lama = S.finalizeTertunda;
+    if (serverAudioBesar()) simpanFinalizeTertunda(uploadId, jumlah, nama,
+      lama && lama.uploadId === uploadId ? lama.dibuatPada : 0);
     return API.panggil("audioFinalize", { uploadId: uploadId, parts: jumlah }).then(function (d) {
       if (d && d.pending) {
         if (keadaan.batal) { panelBatalUnggah(); return null; }
         var pr = d.progress || {};
         aturKeadaanUnggah({ jenis: "jalan", judul: "Menyelesaikan unggahan", bisaBatal: true,
           persen: PG.persenByte(pr.bytesDone, pr.bytesTotal),
-          teks: nama + " · server menyimpan berkas utuh ke Drive aplikasi" + ringkasByte(pr) +
+          teks: (nama || "Berkas audio dummy") + " · server menyimpan berkas utuh ke Drive aplikasi" + ringkasByte(pr) +
             ". Biarkan tab ini terbuka; berkas belum dikirim ke penyedia AI." });
         return jeda(3000).then(function () { return selesaikanUnggahan(keadaan, uploadId, jumlah, nama); });
       }
       unggahSukses(d || {});
       return d;
     }).catch(function (e) {
+      if (keadaan.batal) { panelBatalUnggah(); return null; } /* batal menang: penanda dibersihkan */
       S.unggahBerjalan = null; sibuk("");
-      if (serverAudioBesar()) S.finalizeTertunda = { uploadId: uploadId, parts: jumlah, nama: nama };
+      if (serverAudioBesar() && !S.finalizeTertunda) simpanFinalizeTertunda(uploadId, jumlah, nama, 0);
+      /* Timeout browser bukan bukti gagal: eksekusi GAS tidak ikut berhenti
+         saat fetch dibatalkan (terbukti live 2026-12-17, berkas muncul siap
+         sesudah UI timeout). Jadi tidak ada tombol/teks unggah ulang di sini. */
+      var habisWaktu = !!(e && (e.timeout || e.code === "TIMEOUT"));
       aturKeadaanUnggah({ jenis: "galat", judul: "Penyelesaian unggahan belum terbukti selesai.",
-        teks: ((e && e.message) || "Hubungan terputus sebelum server memastikan berkas utuh tersimpan.") +
-          " Periksa daftar audio lebih dulu; bila berkasnya belum ada, " +
-          (serverAudioBesar() ? "lanjutkan penyelesaian unggahan ini dari checkpoint server." : "unggah ulang dari awal.") +
-          " Belum ada yang dikirim ke penyedia AI.",
-        lanjutFinalize: serverAudioBesar(), ulang: !serverAudioBesar() });
+        teks: habisWaktu
+          ? "Batas waktu menunggu di browser ini habis, tetapi server mungkin masih menyelesaikan unggahan ini — timeout bukan bukti gagal. " +
+            "Periksa daftar audio lebih dulu; jangan unggah ulang berkas yang sama. " +
+            (serverAudioBesar() ? "Bila berkasnya belum ada, lanjutkan penyelesaian unggahan ini dari checkpoint server."
+              : "Bila berkasnya belum ada, periksa lagi daftar audio beberapa saat kemudian sebelum memutuskan apa pun.") +
+            " Belum ada yang dikirim ke penyedia AI."
+          : ((e && e.message) || "Hubungan terputus sebelum server memastikan berkas utuh tersimpan.") +
+            " Periksa daftar audio lebih dulu; bila berkasnya belum ada, " +
+            (serverAudioBesar() ? "lanjutkan penyelesaian unggahan ini dari checkpoint server." : "unggah ulang dari awal.") +
+            " Belum ada yang dikirim ke penyedia AI.",
+        lanjutFinalize: serverAudioBesar(), ulang: !habisWaktu && !serverAudioBesar() });
       rerender();
       return null;
     });
@@ -2195,7 +2269,7 @@
     if (!PG || S.galatBerkas) { toast(S.galatBerkas || "Modul pengamanan tidak termuat.", true); rerender(); return; }
     if (!S.setujuUnggah) { toast("Pernyataan dummy wajib dicentang sebelum unggah.", true); return; }
     var keadaan = { batal: false };
-    S.unggahBerjalan = keadaan; S.finalizeTertunda = null;
+    S.unggahBerjalan = keadaan; hapusFinalizeTertunda();
     aturKeadaanUnggah({ jenis: "jalan", judul: "Mengunggah ke Drive aplikasi", bisaBatal: true, persen: 0,
       teks: f.name + " · " + fmtUkuran(0) + " dari " + fmtUkuran(f.size) + " · 0%. Biarkan tab ini terbuka sampai unggahan selesai. Berkas belum dikirim ke penyedia AI." });
     rerender();
@@ -3261,7 +3335,8 @@
       "</div>" +
       '<section class="kartu"><h2>Cache tab ini</h2>' +
       "<p>Boot, perkara, dokumen, dan pekerjaan yang pernah dibuka disimpan di memori dan <code>sessionStorage</code> tab ini agar menu berpindah tanpa menunggu. " +
-      "Token juga hanya di sessionStorage; isi audio dan kunci API tidak masuk cache persisten. Keluar dari aplikasi menghapus semuanya.</p>" +
+      "Token juga hanya di sessionStorage; isi audio dan kunci API tidak masuk cache persisten. Penanda penyelesaian unggahan yang belum terbukti selesai " +
+      "(tanpa nama berkas, maksimum 24 jam) juga hanya di tab ini supaya tombol Lanjutkan kembali sesudah reload. Keluar dari aplikasi menghapus semuanya.</p>" +
       '<div class="aksi"><button type="button" class="tombol" data-act="segarkan-boot">Segarkan data dari server</button>' +
       '<button type="button" class="tombol bahaya" data-act="bersihkan-cache">Bersihkan cache tab</button></div></section>');
   }
