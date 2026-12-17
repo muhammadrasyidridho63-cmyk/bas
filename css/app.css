@@ -76,7 +76,9 @@ a { color: var(--hijau-800); }
 }
 .bilah .ruang { flex: 1; }
 .isi { padding: 1.5rem 1.6rem 3.5rem; max-width: 1180px; width: 100%; margin: 0 auto; }
-.tombol-menu { display: none; }
+/* Spesifisitas harus mengalahkan .tombol di bawahnya, kalau tidak tombol
+   Menu tampil ganda di desktop bersama sidebar penuh (audit v1.0.1). */
+.tombol.tombol-menu { display: none; }
 
 .status-jaringan { display: inline-flex; align-items: center; gap: .4rem; font-size: .82rem; color: var(--tinta-lembut); }
 .titik { width: 9px; height: 9px; border-radius: 50%; background: #2e7d4f; flex: 0 0 auto; }
@@ -179,6 +181,9 @@ input:disabled, select:disabled, textarea:disabled { background: #f0ebdb; color:
 .centang input { width: 1.1rem; height: 1.1rem; margin-top: .15rem; accent-color: var(--hijau-800); flex: 0 0 auto; }
 .centang label { font-size: .93rem; }
 fieldset { border: 0; margin: 0; padding: 0; min-width: 0; }
+input[readonly] { background: #f0ebdb; color: var(--tinta-lembut); }
+.galat-field { background: var(--merah-latar); border: 1px solid #e2b3ab; border-radius: 8px; padding: .6rem .8rem; font-size: .9rem; color: var(--merah); }
+.ladang > .bantuan { font-size: .82rem; color: var(--tinta-lembut); }
 
 .ulang { border: 1px solid var(--garis-lembut); border-left: 4px solid var(--hijau-800); border-radius: 10px; padding: 1rem; margin-bottom: .9rem; background: #fffefa; }
 .ulang .ulang { border-left-color: var(--emas-terang); background: #fdfaf1; }
@@ -223,6 +228,11 @@ fieldset { border: 0; margin: 0; padding: 0; min-width: 0; }
 audio { width: 100%; margin: .4rem 0; }
 .progres { height: 10px; background: #e7e0c9; border-radius: 99px; overflow: hidden; margin: .5rem 0; }
 .progres > div { height: 100%; background: var(--hijau-800); transition: width .25s ease; }
+/* Tahap tanpa byte: tak tentu, tanpa nilai karangan (animasi mati pada
+   prefers-reduced-motion di bawah; teks tahap tetap menyampaikan keadaan). */
+.progres.tak-tentu > div { width: 35%; animation: geser-tak-tentu 1.4s ease-in-out infinite alternate; }
+@keyframes geser-tak-tentu { from { margin-left: 0; } to { margin-left: 65%; } }
+#panel-unggah, .baris-data .inti { overflow-wrap: anywhere; min-width: 0; }
 .qa-edit { display: grid; grid-template-columns: 1fr 1fr; gap: .7rem; }
 table.polos { width: 100%; border-collapse: collapse; font-size: .9rem; }
 table.polos th, table.polos td { text-align: left; padding: .5rem .6rem; border-bottom: 1px solid var(--garis-lembut); vertical-align: top; overflow-wrap: anywhere; }
@@ -260,7 +270,7 @@ code { background: #efe9d6; padding: .08rem .35rem; border-radius: 5px; font-fam
   .kerangka { grid-template-columns: minmax(0, 1fr); }
   .sisi { position: fixed; inset: 0 auto 0 0; width: min(290px, 86vw); z-index: 90; transform: translateX(-102%); transition: transform .22s ease; box-shadow: 12px 0 40px rgba(0,0,0,.25); }
   .sisi.buka { transform: none; }
-  .tombol-menu { display: inline-flex; }
+  .tombol.tombol-menu { display: inline-flex; }
   .isi { padding: 1.1rem 1rem 3rem; }
   .kisi-4 { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .kisi-3 { grid-template-columns: minmax(0, 1fr); }
@@ -274,7 +284,9 @@ code { background: #efe9d6; padding: .08rem .35rem; border-radius: 5px; font-fam
   .kisi-4 { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: .6rem; }
   .kartu { padding: .95rem; }
   .bilah { padding: .55rem .8rem; }
-  .status-simpan { display: none; }
+  /* Indikator belum disimpan justru harus terlihat di ponsel. */
+  .bilah { flex-wrap: wrap; gap: .45rem .7rem; }
+  .status-simpan { font-size: .8rem; }
   h1 { font-size: 1.35rem; }
   .segmen { flex-wrap: wrap; }
 }

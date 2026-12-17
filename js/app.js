@@ -1,4 +1,4 @@
-/* BA Sidang v1.0.1 — frontend statis (GitHub Pages) untuk GAS REST.
+/* BA Sidang v1.2.0 — frontend statis (GitHub Pages) untuk GAS REST.
  * Kontrak: KONTRAK-INTEGRASI.md. Templat: window.BA_TEMPLATES (templates.js).
  * DOCX: window.BA_DOCX (docx.js). Tanpa CDN, tanpa mode demo, tanpa data nyata.
  *
@@ -12,7 +12,8 @@
 (function () {
   "use strict";
 
-  var VERSI_FRONTEND = "1.0.1";
+  var VERSI_FRONTEND = "1.2.0";
+  var PG = window.BA_PENGAMANAN || null; /* js/pengamanan.js; hilang = fail-closed */
   var API = window.BA_API;
   var CFG = window.BA_CONFIG || {};
   var $ = function (s, r) { return (r || document).querySelector(s); };
@@ -89,6 +90,72 @@
     var t = templat();
     if (t && typeof t.get === "function") { try { var p = t.get(kode); if (p) return p; } catch (e) { } }
     return presets().filter(function (p) { return p.code === kode; })[0] || null;
+  }
+
+  /* ---- Mode dummy keras + audio v1.2.0 (fungsi murni di js/pengamanan.js) ----
+     Pola nomor dan pernyataan adalah pagar kekeliruan, bukan bukti isi
+     fiktif. Bila pengamanan.js tidak termuat, semua pagar menutup.
+     Kemampuan mengikuti versi server dari boot: >=1.2 audio utuh 100 MB,
+     pekerjaan latar, pembatalan; 1.1 dummy keras di server, audio dikunci
+     server 14 MB; di bawah itu layar ini saja yang membatasi 14 MB. */
+  function polaDummy(nomor) { return !!PG && PG.polaDummy(nomor); }
+  function serverCukup() { return !!PG && PG.versiCukup(boot().version, "1.1.0"); }
+  function serverAudioBesar() { return !!PG && PG.kemampuanServer(boot().version).audioBesar; }
+  /* Batas unggah baru mengikuti pengaturan Admin; gerbang AI audio lama
+     adalah plafon mutlak versi server (layar tidak lebih ketat dari server). */
+  function batasAudioIni() { return PG ? PG.batasUnggahByte(pengaturan().maxAudioMB, boot().version) : 14 * 1024 * 1024; }
+  function plafonAiIni() { return PG ? PG.plafonAiByte(boot().version) : 14 * 1024 * 1024; }
+  function batasGroqIni() { return PG ? PG.batasGroqByte(pengaturan().groqMaxBytes, boot().version) : null; }
+  function labelBatasIni() { return PG ? PG.labelBatasAudio(batasAudioIni()) : "14 MB"; }
+  function labelPlafonIni() { return PG ? PG.labelBatasAudio(plafonAiIni()) : "14 MB"; }
+  function kataDikunci() {
+    return serverCukup() ? "dikunci server" : "dimatikan di layar ini (server lama belum menegakkannya)";
+  }
+  function lencanaLuarPola(nomor) {
+    return polaDummy(nomor) ? "" : '<span class="lencana kuning">Di luar pola dummy</span>';
+  }
+  function peringatanServerLama() {
+    if (!PG) return '<div class="kotak-galat" role="alert"><strong>Modul pengamanan tidak termuat.</strong> ' +
+      "Kontrol unggah, transkripsi AI, dan final dimatikan di layar ini. Muat ulang halaman; data tetap dapat dibaca.</div>";
+    if (serverAudioBesar()) return "";
+    if (serverCukup()) return '<div class="kotak-galat" role="alert"><strong>Backend masih v1.1' +
+      (boot().version ? " (server " + esc(boot().version) + ")" : "") + ".</strong> Mode dummy keras ditegakkan server, " +
+      "tetapi audio dikunci server maksimum 14 MB; audio utuh 100 MB, pekerjaan latar bertahap, dan pembatalan pekerjaan " +
+      "belum tersedia. Deploy backend v1.2.0 dulu. Data tetap dapat dibaca.</div>";
+    return '<div class="kotak-galat" role="alert"><strong>Backend belum v1.1.0' +
+      (boot().version ? " (server " + esc(boot().version) + ")" : "") + ".</strong> Deploy backend v1.2.0 dulu " +
+      "(mode dummy keras v1.1.0 ikut di dalamnya): kunci Mode dummy keras pada layar ini belum ditegakkan server lama, " +
+      "dan batas audio 14 MB di layar ini bukan kunci server. Audio 100 MB tidak dijanjikan pada backend ini. " +
+      "Data tetap dapat dibaca.</div>";
+  }
+  function teksGerbang() {
+    return (serverCukup() ? "<strong>Mode dummy keras aktif di server.</strong> "
+        : "<strong>Mode dummy keras di layar ini; backend belum v1.1.0.</strong> ") +
+      "Perkara baru harus mengikuti pola nomor dummy; data di luar pola tidak dapat menerima audio/transkrip baru, " +
+      "dikirim ke penyedia AI, atau ditandai Siap final/Final" + (serverCukup() ? "" : " dari layar ini") +
+      ". Tidak ada saklar di antarmuka untuk membuka mode ini. Kunci API tersedia tidak berarti data atau rekaman nyata " +
+      "boleh dimasukkan; kebijakan penyedia dan izin instansi adalah gerbang terpisah. " +
+      (serverAudioBesar()
+        ? "Audio dummy dapat diunggah utuh sampai batas efektif " + labelBatasIni() + ", maksimum 100 MB. Gemini menangani berkas besar " +
+          "sebagai pekerjaan latar; Groq hanya berkas kecil sampai 25 MB. Kunci API tersedia tidak berarti API nyata boleh dipakai " +
+          "tanpa izin dan batas biaya terpisah, dan tidak berarti data atau rekaman nyata boleh dimasukkan."
+        : "Audio pada backend saat ini maksimum 14 MB" + (serverCukup() ? " (dikunci server)" : " (dibatasi layar ini)") +
+          "; audio utuh 100 MB baru ada sesudah backend v1.2.0 terpasang. Pemakaian API nyata memerlukan izin dan batas biaya terpisah.");
+  }
+  function penjelasanKasusLuarPola() {
+    return '<div class="spuit"><strong>Di luar pola dummy.</strong> Nomor perkara ini berada di luar pola dummy. ' +
+      "Data tetap terlihat dan dapat disunting biasa, membuat berita acara dan mengarsipkan tetap boleh, tetapi unggah audio " +
+      "atau transkrip baru, transkripsi AI termasuk menjalankan ulang, serta Siap final dan Final " + kataDikunci() +
+      " selama Mode dummy keras. Ekspor draf berlabel tetap boleh.</div>";
+  }
+  function penjelasanDokumenLuarPola() {
+    return '<div class="spuit"><strong>Di luar pola dummy.</strong> Dokumen ini tetap dapat disunting dan diekspor sebagai ' +
+      "draf berlabel, tetapi tidak dapat ditandai Siap final atau Final selama Mode dummy keras.</div>";
+  }
+  function penjelasanAudioLuarPola() {
+    return '<div class="spuit"><strong>Di luar pola dummy.</strong> Audio dan transkrip yang sudah ada tetap terlihat dan audio ' +
+      "tetap dapat diputar, tetapi transkrip lama hanya dapat dilihat; unggah atau impor baru dan transkripsi AI termasuk " +
+      "menjalankan ulang " + kataDikunci() + " selama Mode dummy keras.</div>";
   }
 
   function perbaruiBoot(patch) {
@@ -187,9 +254,10 @@
   function isian(label, root, path, o) {
     o = o || {};
     var nilai = ambilPath(S.draf[root] || {}, path);
-    var id = "f" + (++idIsian);
+    var id = o.id || ("f" + (++idIsian));
     var umum = ' id="' + id + '" data-root="' + esc(root) + '" data-path="' + esc(path) + '"' +
-      (o.rerender ? ' data-rerender="1"' : "") + (o.nonaktif ? " disabled" : "");
+      (o.rerender ? ' data-rerender="1"' : "") + (o.nonaktif ? " disabled" : "") +
+      (o.bacasaja ? " readonly" : "") + (o.deskripsi ? ' aria-describedby="' + esc(o.deskripsi) + '"' : "");
     var kontrol;
     if (o.type === "checkbox") {
       return '<div class="centang' + (o.penuh ? " penuh" : "") + '"><input type="checkbox"' + umum +
@@ -284,12 +352,13 @@
   function sesudahUbahKasus(path, selesai) {
     var k = S.draf.kasus;
     if (!k) return;
-    if (path === "nomorLengkap") { S.nomorManual = true; return; }
+    if (path === "nomorLengkap") { S.nomorManual = true; bersihkanGalatNomorBilaSah(k); return; }
     var mAgenda = String(path).match(/^agenda\.(\d+)\.preset$/);
     if (mAgenda && selesai) {
       var a = k.agenda[Number(mAgenda[1])], p = a && presetDari(a.preset);
       if (a && p) { a.tahap = p.stage || a.tahap; a.terbuka = p.stage !== "persiapan"; }
     }
+    if (k.id) return; /* nomor tersimpan terkunci: satker/komponen tidak mengubah nomor */
     if (path === "satkerId" && selesai) {
       var m = masters("satker").filter(function (x) { return x.id === k.satkerId; })[0];
       if (m && m.kode) k.kodeSatker = m.kode;
@@ -300,6 +369,13 @@
       if (el) el.value = k.nomorLengkap;
       var ks = $('[data-root="kasus"][data-path="kodeSatker"]');
       if (ks && path === "satkerId") ks.value = k.kodeSatker || "";
+    }
+    bersihkanGalatNomorBilaSah(k);
+  }
+  function bersihkanGalatNomorBilaSah(k) {
+    if (S.galatNomor && PG && PG.periksaNomorBaru(k).sah) {
+      S.galatNomor = "";
+      var el = $("#galat-nomor"); if (el) el.remove();
     }
   }
 
@@ -413,7 +489,7 @@
       '<div class="utama">' +
       '<header class="bilah">' +
       '<button type="button" class="tombol kecil tombol-menu" data-act="menu-ponsel" aria-label="Buka menu">☰ Menu</button>' +
-      '<span class="lencana kuning">Uji dummy — data nyata belum boleh</span>' +
+      '<span class="lencana kuning">Mode dummy keras — data nyata belum boleh</span>' +
       '<span class="ruang"></span>' +
       '<span class="status-simpan" id="status-simpan">Tersimpan</span>' +
       '<span class="status-jaringan" id="status-jaringan"></span>' +
@@ -470,15 +546,20 @@
         '" data-act="tab" data-layar="' + esc(layar) + '" data-tab="' + esc(t[0]) + '">' + esc(t[1]) + "</button>";
     }).join("") + "</div>";
   }
-  var SPANDUK_DUMMY = '<div class="spuit"><strong>Versi uji dummy.</strong> Seluruh data harus fiktif. ' +
-    "Rekaman, transkrip, dan berkas perkara nyata belum boleh dimasukkan atau dikirim ke penyedia AI " +
-    "sampai gerbang kebijakan dan izin instansi selesai.</div>";
+  function spandukDummy() {
+    return '<div class="spuit"><strong>Mode dummy keras.</strong> Perkara baru hanya diterima ' +
+      (serverCukup() ? "server" : "layar ini") + " dengan pola nomor dummy, misalnya 999/G/2099/PTUN.PLG. " +
+      "Data, rekaman, transkrip, dan berkas perkara nyata belum boleh dimasukkan atau dikirim ke penyedia AI. " +
+      "Pola nomor dan pernyataan dummy adalah pagar terhadap kekeliruan, bukan bukti bahwa isinya fiktif — isi tetap tanggung jawab Anda.</div>" +
+      peringatanServerLama();
+  }
 
   function lencanaStatus(s) {
     var peta = {
       draf: ["abu", "Draf"], perlu_tinjau: ["kuning", "Perlu tinjau"], siap_final: ["biru", "Siap final"],
       final: ["hijau", "Final"], dibatalkan: ["merah", "Dibatalkan"], aktif: ["hijau", "Aktif"], arsip: ["abu", "Arsip"],
-      hadir: ["hijau", "Hadir"], tidak_hadir: ["merah", "Tidak hadir"], belum_dikonfirmasi: ["kuning", "Belum dikonfirmasi"]
+      hadir: ["hijau", "Hadir"], tidak_hadir: ["merah", "Tidak hadir"], belum_dikonfirmasi: ["kuning", "Belum dikonfirmasi"],
+      antre: ["kuning", "Antre"], proses: ["kuning", "Proses"], selesai: ["hijau", "Selesai"], gagal: ["merah", "Gagal"]
     };
     var p = peta[s];
     if (p) return '<span class="lencana ' + p[0] + '">' + p[1] + "</span>";
@@ -503,6 +584,7 @@
   function tampilkan(paksa) {
     if (!S.boot) return;
     S.rute = parseRute();
+    S.hashKini = location.hash || "#/beranda";
     S.seq++;
     S.gambarUlang = null;
     hentikanPolling();
@@ -527,7 +609,26 @@
       default: return layarBeranda();
     }
   }
-  window.addEventListener("hashchange", function () { if (S.boot) tampilkan(); });
+  window.addEventListener("hashchange", function () {
+    if (!S.boot) return;
+    if (S.abaiHash) { S.abaiHash = false; return; }
+    if (S.unggahBerjalan && S.hashKini && location.hash !== S.hashKini) {
+      if (!confirm("Unggahan belum selesai. Meninggalkan halaman ini dapat menghentikan pengiriman dari browser, dan berkas belum dinyatakan utuh tersimpan. Tinggalkan juga?")) {
+        S.abaiHash = true; location.hash = S.hashKini; return;
+      }
+      batalkanUnggahanDiam();
+    }
+    if (S.kotor && S.hashKini && location.hash !== S.hashKini) {
+      if (!confirm("Ada suntingan yang belum tersimpan. Pindah layar atau data akan membuang suntingan itu. Tinggalkan tanpa menyimpan?")) {
+        S.abaiHash = true; location.hash = S.hashKini; return;
+      }
+      tandaiKotor(false);
+    }
+    tampilkan();
+  });
+  window.addEventListener("beforeunload", function (e) {
+    if (S.kotor || S.unggahBerjalan) { e.preventDefault(); e.returnValue = ""; }
+  });
 
   var pollTimer = null;
   function hentikanPolling() { if (pollTimer) { clearTimeout(pollTimer); pollTimer = null; } }
@@ -563,7 +664,7 @@
       '<input type="password" id="masuk-sandi" autocomplete="current-password" required></div>' +
       '<button type="submit" class="tombol utama-t" id="tombol-masuk" style="width:100%;justify-content:center">Masuk</button>' +
       "</form>" +
-      '<p class="lembut kecil-teks" style="margin-top:1rem">Uji dummy saja — data nyata belum boleh. Panggilan pertama ke Google Apps Script dapat terasa lebih lambat; sesudah itu menu berpindah dari cache.</p>' +
+      '<p class="lembut kecil-teks" style="margin-top:1rem">Mode dummy keras — data nyata belum boleh. Panggilan pertama ke Google Apps Script dapat terasa lebih lambat; sesudah itu menu berpindah dari cache.</p>' +
       "</div></div>";
     $("#form-masuk").addEventListener("submit", function (e) {
       e.preventDefault();
@@ -583,13 +684,17 @@
   }
 
   AKSI["keluar"] = function () {
+    if (S.unggahBerjalan && !confirm("Unggahan belum selesai dan berkas belum dinyatakan utuh tersimpan. Tetap keluar?")) return;
+    batalkanUnggahanDiam();
+    if (S.kotor && !confirm("Ada suntingan yang belum tersimpan. Keluar akan membuang suntingan itu. Tetap keluar?")) return;
     API.panggil("logout", {}).catch(function () { }).then(function () { akhiriSesi(); });
   };
   function akhiriSesi(pesan) {
     API.simpanToken("");
     API.bersihkanCache();
     S.boot = null; S.draf = { kasus: null, dokumen: null, job: null, pengguna: null, master: null, pengaturan: null, unggah: null };
-    S.drafId = {}; S.kotor = false; S.audit = null;
+    S.drafId = {}; S.kotor = false; S.audit = null; S.unggahBerjalan = null; S.unggahKeadaan = null;
+    S.finalizeTertunda = null; S.jobJalan = null; S.memeriksaJob = null; S.jobGalat = {}; S.galatStatusJob = null; S.audioMuat = null; S.berkasAudio = null;
     Object.keys(S.audioUrl).forEach(function (k) { URL.revokeObjectURL(S.audioUrl[k]); });
     S.audioUrl = {};
     hentikanPolling();
@@ -637,15 +742,15 @@
     if (admin()) {
       isiLayar(
         kepala("Beranda Admin", "Master, akun, dan gerbang API", "Admin tidak membaca isi pekerjaan Panitera Pengganti pada versi ini.",
-          '<a class="tombol utama-t" href="#/admin">Buka Master &amp; Admin</a>') + SPANDUK_DUMMY +
+          '<a class="tombol utama-t" href="#/admin">Buka Master &amp; Admin</a>') + spandukDummy() +
         '<div class="kisi-4">' +
         statistik(arr(b.users).length, "Pengguna") +
         statistik(masters("satker").length, "Satker") +
         statistik(masters("kode_perkara").length, "Kode perkara") +
         statistik((pengaturan().geminiConfigured ? 1 : 0) + (pengaturan().groqConfigured ? 1 : 0) + " / 2", "Penyedia AI terkonfigurasi") +
         "</div>" +
-        '<div class="kartu"><h2>Gerbang data</h2><p><code>allowRealData</code> bernilai <strong>false</strong> dan dikunci server pada v1. ' +
-        "Tidak ada saklar di antarmuka untuk menyalakannya. Kunci API hanya disimpan server dan tidak pernah ditampilkan kembali.</p></div>");
+        '<div class="kartu"><h2>Gerbang data</h2><p>' + teksGerbang() +
+        " Kunci API hanya disimpan server dan tidak pernah ditampilkan kembali.</p></div>");
       return;
     }
     var kasus = arr(b.cases), dok = arr(b.documents), audio = arr(b.audios), jobs = arr(b.jobs);
@@ -653,12 +758,12 @@
     isiLayar(
       kepala("Beranda", "Selamat bekerja, " + (saya().nama || saya().username || ""), "Master perkara dipakai ulang; setiap dokumen menyimpan snapshot-nya sendiri.",
         '<a class="tombol" href="#/dokumen/baru">Buat berita acara</a><a class="tombol utama-t" href="#/perkara/baru">＋ Perkara baru</a>') +
-      SPANDUK_DUMMY +
+      spandukDummy() +
       '<div class="kisi-4">' +
       statistik(kasus.filter(function (c) { return c.status !== "arsip"; }).length, "Perkara aktif") +
       statistik(dok.length, "Dokumen berita acara") +
       statistik(perlu, "Perlu tinjau") +
-      statistik(audio.length, "Audio dummy") +
+      statistik(audio.length, "Audio") +
       "</div>" +
       '<div class="kisi-2" style="margin-top:1rem">' +
       '<section class="kartu"><h2>Perkara terakhir diubah</h2>' +
@@ -702,7 +807,7 @@
       '<div class="meta">' + esc(c.paraPihak || "") + (c.jenisAcara ? " · Acara " + esc(c.jenisAcara) : "") +
       (c.agendaTerakhir ? " · Agenda terakhir " + esc(typeof c.agendaTerakhir === "object" ? fmtTanggal(c.agendaTerakhir.tanggal) : c.agendaTerakhir) : "") +
       " · Diubah " + esc(fmtWaktu(c.diubah)) + "</div></div>" +
-      lencanaStatus(c.status || "aktif") +
+      lencanaLuarPola(c.nomorLengkap) + lencanaStatus(c.status || "aktif") +
       '<div class="aksi"><a class="tombol kecil" href="#/dokumen/baru?kasus=' + encodeURIComponent(c.id) + '">Buat BA</a>' +
       '<button type="button" class="tombol kecil" data-act="arsip-kasus" data-id="' + esc(c.id) + '" data-arsip="' + (c.status === "arsip" ? "0" : "1") + '">' +
       (c.status === "arsip" ? "Pulihkan" : "Arsipkan") + "</button></div></article>";
@@ -740,7 +845,7 @@
     var satker = mastersAktif("satker")[0];
     return {
       id: "", versi: 1, status: "aktif", satkerId: satker ? satker.id : "",
-      nomorUrut: "", kodePerkara: "G", tahun: new Date().getFullYear(), kodeSatker: satker ? (satker.kode || "") : "",
+      nomorUrut: "", kodePerkara: "G", tahun: 2099, kodeSatker: satker ? (satker.kode || "") : "",
       nomorLengkap: "", jenisPerkara: "", jenisAcara: "biasa", tanggalDaftar: "",
       objekJenis: "keputusan", objekUraian: "", catatan: "",
       pihak: [Object.assign(PABRIK.pihak(), { kedudukan: "Penggugat", urutan: 1 }),
@@ -753,7 +858,7 @@
   function layarKasus(id, paksa) {
     if (id === "baru") {
       if (S.drafId.kasus !== "baru" || !S.draf.kasus) {
-        S.draf.kasus = kasusKosong(); S.drafId.kasus = "baru"; S.nomorManual = false; tandaiKotor(false);
+        S.draf.kasus = kasusKosong(); S.drafId.kasus = "baru"; S.nomorManual = false; S.galatNomor = ""; tandaiKotor(false);
       }
       gambarEditorKasus();
       return;
@@ -762,7 +867,7 @@
     bacaLayar("caseGet", { id: id }, function (d, latar) {
       if (latar && S.kotor && S.drafId.kasus === id) return; /* jangan timpa suntingan */
       S.draf.kasus = lengkapiKasus(clone(d.case || d));
-      S.drafId.kasus = id; S.nomorManual = true; tandaiKotor(false);
+      S.drafId.kasus = id; S.nomorManual = true; S.galatNomor = ""; tandaiKotor(false);
       gambarEditorKasus();
     }, "Memuat perkara…", { paksa: paksa, kembali: "#/perkara" });
   }
@@ -789,6 +894,7 @@
         (k.id ? '<a class="tombol" href="#/dokumen/baru?kasus=' + encodeURIComponent(k.id) + '">Buat berita acara</a>' : "") +
         '<a class="tombol" href="#/perkara">Daftar</a>' +
         '<button type="button" class="tombol utama-t" data-act="simpan-kasus">Simpan perkara</button>') +
+      (k.id && !polaDummy(k.nomorLengkap) ? penjelasanKasusLuarPola() : "") +
       tabHtml("kasus", [["identitas", "Identitas & Objek"], ["pihak", "Para Pihak (" + k.pihak.length + ")"],
         ["susunan", "Susunan"], ["orang", "Ahli & Saksi (" + k.orang.length + ")"],
         ["kamus", "Kamus"], ["agenda", "Agenda (" + k.agenda.length + ")"]], tab) +
@@ -797,18 +903,23 @@
 
   function tabIdentitas(k) {
     var satker = mastersAktif("satker");
+    var tersimpan = !!k.id; /* nomor tersimpan terkunci selama Mode dummy keras */
     return '<section class="kartu"><h2>Satuan kerja dan nomor perkara</h2>' +
       (satker.length ? "" : '<div class="kotak-abu">Master satker masih kosong. Admin perlu mengisinya di Master &amp; Admin; sementara itu kode satker dapat diketik manual.</div>') +
       '<div class="ladang">' +
       isian("Satuan kerja", "kasus", "satkerId", { type: "select", kosong: "— pilih satker —", opsi: satker.map(function (m) { return [m.id, m.nama + (m.kode ? " (" + m.kode + ")" : "")]; }) }) +
       isian("Status", "kasus", "status", { type: "select", opsi: [["aktif", "Aktif"], ["arsip", "Arsip"]] }) +
-      isian("Nomor urut", "kasus", "nomorUrut", { type: "number", wajib: true, bantuan: "Tanpa nol di depan." }) +
-      isian("Kode perkara", "kasus", "kodePerkara", { wajib: true, daftar: "dl-kode-perkara", bantuan: "Boleh bergaris miring, mis. G/KI. Kode di luar master tetap dapat disimpan." }) +
-      isian("Tahun pendaftaran", "kasus", "tahun", { type: "number", wajib: true }) +
-      isian("Kode satker", "kasus", "kodeSatker", { wajib: true, daftar: "dl-kode-satker" }) +
-      isian("Nomor perkara lengkap", "kasus", "nomorLengkap", { penuh: true, wajib: true, bantuan: "Tersusun otomatis dari komponen di atas; ketik untuk mengoreksi manual." }) +
+      isian("Nomor urut", "kasus", "nomorUrut", { type: "number", wajib: true, bacasaja: tersimpan, bantuan: tersimpan ? "" : "Mode dummy: 900–999." }) +
+      isian("Kode perkara", "kasus", "kodePerkara", { wajib: true, bacasaja: tersimpan, daftar: "dl-kode-perkara", bantuan: tersimpan ? "" : "Huruf, angka, titik, atau tanda hubung, tanpa spasi; boleh bergaris miring. Contoh: G atau G/KI." }) +
+      isian("Tahun pendaftaran", "kasus", "tahun", { type: "number", wajib: true, bacasaja: tersimpan, bantuan: tersimpan ? "" : "Mode dummy: 2099." }) +
+      isian("Kode satker", "kasus", "kodeSatker", { wajib: true, bacasaja: tersimpan, daftar: "dl-kode-satker", bantuan: tersimpan ? "" : "Huruf, angka, titik, atau tanda hubung; tanpa spasi dan tanpa garis miring. Contoh: PTUN.PLG." }) +
+      isian("Nomor perkara lengkap", "kasus", "nomorLengkap", { penuh: true, wajib: true, bacasaja: tersimpan, id: "nomor-lengkap",
+        deskripsi: S.galatNomor ? "galat-nomor" : (tersimpan ? "ket-nomor-terkunci" : ""),
+        bantuan: tersimpan ? "" : "Pola 900–999/KODE/2099/KODE-SATKER, misalnya 999/G/2099/PTUN.PLG atau 900/G/KI/2099/PTUN.PLG. Tersusun otomatis dari komponen di atas; ketik untuk mengoreksi manual." }) +
+      (S.galatNomor ? '<div class="penuh galat-field" id="galat-nomor" role="alert">' + esc(S.galatNomor) + "</div>" : "") +
+      (tersimpan ? '<div class="penuh bantuan" id="ket-nomor-terkunci">Nomor perkara yang sudah tersimpan tidak dapat diubah selama Mode dummy keras, agar data lama tidak dilabel ulang. Bagian lain perkara ini tetap dapat disunting.</div>' : "") +
       "</div>" +
-      '<div class="aksi" style="margin-top:.6rem"><button type="button" class="tombol kecil" data-act="susun-nomor">Susun ulang nomor otomatis</button></div>' +
+      (tersimpan ? "" : '<div class="aksi" style="margin-top:.6rem"><button type="button" class="tombol kecil" data-act="susun-nomor">Susun ulang nomor otomatis</button></div>') +
       datalist("dl-kode-perkara", mastersAktif("kode_perkara").map(function (m) { return [m.kode || m.nama, m.nama]; })) +
       datalist("dl-kode-satker", mastersAktif("kode_satker").concat(mastersAktif("satker")).map(function (m) { return [m.kode, m.nama]; }).filter(function (x) { return x[0]; })) +
       "</section>" +
@@ -822,6 +933,7 @@
       "</div></section>";
   }
   AKSI["susun-nomor"] = function () {
+    if (!S.draf.kasus || S.draf.kasus.id) return; /* nomor tersimpan terkunci */
     S.nomorManual = false;
     S.draf.kasus.nomorLengkap = susunNomor(S.draf.kasus);
     tandaiKotor(true); rerender();
@@ -908,6 +1020,7 @@
 
   function tabOrang(k) {
     return '<div class="kotak-info">Delapan field identitas SK, tanpa NIK. Bidang keahlian dan instansi adalah field rancangan opsional. Hubungan, keberatan, dan sumpah dicatat per pemeriksaan di dokumen, tidak diisi otomatis.</div>' +
+      (k.orang.length ? "" : '<div class="kosong"><strong>Belum ada ahli atau saksi.</strong> Tambahkan di sini bila agenda akan memeriksa ahli atau saksi, sebaiknya sebelum dokumen pemeriksaannya dibuat agar orangnya ikut tersalin ke dokumen itu. Hubungan, keberatan, dan sumpah tetap dicatat per pemeriksaan, tidak diisi otomatis.</div>') +
       k.orang.map(function (o, i) {
         var d = "orang." + i;
         return '<section class="ulang"><div class="ulang-kepala"><span class="judul-u">' +
@@ -988,18 +1101,40 @@
   AKSI["simpan-kasus"] = function (el) {
     var k = S.draf.kasus;
     if (!k) return;
-    if (!k.nomorLengkap) k.nomorLengkap = susunNomor(k);
+    if (!k.id) {
+      if (!teks(k.nomorLengkap).trim()) k.nomorLengkap = susunNomor(k);
+      k.nomorLengkap = teks(k.nomorLengkap).trim();
+      var periksa = PG ? PG.periksaNomorBaru(k) : { sah: false, teks: "Modul pengamanan tidak termuat; perkara baru belum dapat disimpan." };
+      if (!periksa.sah) {
+        S.galatNomor = periksa.teks;
+        S.tab.kasus = "identitas"; rerender();
+        var f = $("#nomor-lengkap"); if (f) f.focus();
+        return;
+      }
+      /* Komponen kosong diisi dari nomor lengkap sebelum ikut terkunci. */
+      k.nomorUrut = periksa.komponen.nomorUrut; k.kodePerkara = periksa.komponen.kodePerkara;
+      k.tahun = periksa.komponen.tahun; k.kodeSatker = periksa.komponen.kodeSatker;
+    }
     el.disabled = true; sibuk("Menyimpan perkara…");
     API.panggil("caseSave", { case: k }).then(function (d) {
       S.draf.kasus = lengkapiKasus(clone(d.case || k));
       S.drafId.kasus = S.draf.kasus.id;
       perbaruiBoot({ cases: d.cases });
       if (S.draf.kasus.id) API.isiCache("caseGet", { id: S.draf.kasus.id }, { case: clone(S.draf.kasus) });
+      S.galatNomor = "";
       tandaiKotor(false); sibuk("");
       toast("Perkara tersimpan dalam satu panggilan.");
       if (S.rute.param === "baru" && S.draf.kasus.id) location.hash = "#/perkara/" + encodeURIComponent(S.draf.kasus.id);
       else rerender();
-    }).catch(function (e) { el.disabled = false; sibuk(""); galatToast(e); });
+    }).catch(function (e) {
+      el.disabled = false; sibuk("");
+      if (!k.id) { /* penolakan server menetap di field nomor, isian dipertahankan */
+        S.galatNomor = (e && e.message) || "Permintaan ditolak atau gagal di server dan belum terbukti tersimpan. Muat ulang data ini sebelum mencoba lagi.";
+        S.tab.kasus = "identitas"; rerender();
+        var f = $("#nomor-lengkap"); if (f) f.focus();
+      }
+      galatToast(e);
+    });
   };
 
   /* ---------------- Dokumen ---------------- */
@@ -1016,7 +1151,7 @@
       esc(d.preset || "") + (d.nomorUrut ? " (Ke-" + esc(d.nomorUrut) + ")" : "") + " — " + esc(p ? p.name : "Berita acara") + "</a>" +
       '<div class="meta">' + esc(d.nomorLengkap || "") + (d.tanggal ? " · " + esc(fmtTanggal(d.tanggal)) : "") +
       " · Versi " + esc(d.versi || 1) + " · Diubah " + esc(fmtWaktu(d.diubah)) + "</div></div>" +
-      lencanaStatus(d.status || "draf") + "</article>";
+      lencanaLuarPola(d.nomorLengkap) + lencanaStatus(d.status || "draf") + "</article>";
   }
 
   function layarDaftarDokumen() {
@@ -1114,6 +1249,7 @@
         (p.description ? "<p style='margin:.4rem 0 0'>" + esc(p.description) + "</p>" : "") +
         (a && a.preset && a.preset !== b.preset ? '<p class="lembut" style="margin:.4rem 0 0">Agenda ini semula berpreset ' + esc(a.preset) + "; preset pilihan Anda yang dipakai dokumen.</p>" : "") +
         "</div>" : "") +
+      (k && !polaDummy(k.nomorLengkap) ? '<div class="spuit" style="margin-top:1rem"><strong>Di luar pola dummy.</strong> Berita acara tetap dapat dibuat dan disunting sebagai draf berlabel, tetapi tidak dapat ditandai Siap final atau Final selama Mode dummy keras.</div>' : "") +
       '<div class="kotak-abu">Fakta tidak diisi dari templat: kehadiran mulai sebagai “belum dikonfirmasi”, dan sumpah, keberatan, serta verifikasi hanya dicetak bila Anda mencatatnya.</div>' +
       '<div class="aksi"><button type="button" class="tombol utama-t" data-act="buat-dokumen"' + (k && a && p ? "" : " disabled") + ">Buat dokumen dan buka editor</button>" +
       '<a class="tombol" href="#/dokumen">Batal</a></div></section>');
@@ -1170,7 +1306,7 @@
       if (latar && S.kotor && S.drafId.dokumen === id) return;
       S.draf.dokumen = lengkapiDokumen(clone(d.document || d));
       S.versiDokumen = arr(d.versions);
-      S.drafId.dokumen = id; tandaiKotor(false);
+      S.drafId.dokumen = id; S.galatStatus = ""; tandaiKotor(false);
       gambarEditorDokumen();
     }, "Memuat dokumen…", { paksa: paksa, kembali: "#/dokumen" });
   }
@@ -1187,15 +1323,16 @@
   }
   function khususPemeriksaan(d) { return d.preset === "S11" || d.preset === "S12"; }
 
+  /* Fail-closed: validator/templat hilang, melempar, atau hasil rusak
+     adalah penghalang, tidak pernah "Validasi bersih". */
   function validasiDok(d) {
-    var t = templat();
-    if (!t || typeof t.validate !== "function") return { blockers: [], warnings: [] };
-    try {
-      var v = t.validate(clone(d)) || {};
-      return { blockers: arr(v.blockers), warnings: arr(v.warnings) };
-    } catch (e) {
-      return { blockers: [], warnings: [{ key: "_validasi", message: "Validasi templat gagal dijalankan: " + e.message }] };
-    }
+    if (!PG) return { blockers: [{ key: "_validasi_gagal", message: "Validasi belum dapat dijalankan, jadi Siap final dan Final dikunci. Muat ulang halaman; bila pesan ini tetap muncul, jangan lanjutkan finalisasi dan laporkan versi frontend serta templat dari Pengaturan." }], warnings: [], gagal: true };
+    return PG.validasiFailClosed(templat(), d);
+  }
+  function nomorDokumen(d) { return ((d && d.snapshot && d.snapshot.perkara) || {}).nomorLengkap || (d && d.nomorLengkap) || ""; }
+  function alasanFinalDok(d, v) {
+    if (!PG) return { terkunci: true, teks: "Siap final dan Final dikunci karena validasi belum dapat dijalankan." };
+    return PG.alasanFinal({ luarPola: !polaDummy(nomorDokumen(d)), validasi: v || validasiDok(d), serverCukup: serverCukup() });
   }
   function diabaikan(d, key) {
     return arr(d.peringatanDiabaikan).some(function (x) { return x === key || (x && x.key === key); });
@@ -1218,25 +1355,34 @@
       isi: tabIsiDokumen, kehadiran: tabKehadiran, pemeriksaan: tabPemeriksaan,
       narasi: tabNarasi, pratinjau: tabPratinjau, versi: tabVersi
     }[tab](d);
+    var validasi = validasiDok(d);
+    var alasan = alasanFinalDok(d, validasi);
+    var opsiStatus = [["draf", "Draf"], ["perlu_tinjau", "Perlu tinjau"], ["siap_final", "Siap final"], ["final", "Final"], ["dibatalkan", "Dibatalkan"]]
+      .map(function (o) {
+        var mati = alasan.terkunci && (o[0] === "siap_final" || o[0] === "final");
+        return '<option value="' + o[0] + '"' + (d.status === o[0] ? " selected" : "") + (mati ? " disabled" : "") + ">" + o[1] + "</option>";
+      }).join("");
     isiLayar(
       kepala((d.preset || "") + (agenda.nomorUrut ? " · Ke-" + agenda.nomorUrut : "") + (p && p.pages ? " · SK hlm. " + p.pages : ""),
         p ? p.name : "Berita acara",
         (perkara.nomorLengkap || "") + (agenda.tanggal ? " · " + fmtTanggal(agenda.tanggal) : "") +
         " · Versi " + (d.versi || 1) + " · Snapshot " + fmtWaktu(d.snapshot && d.snapshot.diambil),
         '<a class="tombol" href="#/dokumen">Daftar</a>' +
-        '<button type="button" class="tombol" data-act="ekspor-docx">Ekspor DOCX</button>' +
+        '<button type="button" class="tombol" data-act="ekspor-docx">' + (d.status === "final" ? "Ekspor DOCX final" : "Ekspor DOCX draf") + '</button>' +
         (terkunci
           ? '<button type="button" class="tombol utama-t" data-act="revisi-dokumen">Buat revisi sebagai dokumen baru</button>'
           : '<button type="button" class="tombol" data-act="simpan-versi">Simpan + versi</button>' +
             '<button type="button" class="tombol utama-t" data-act="simpan-dokumen">Simpan</button>')) +
-      '<section class="kartu" style="padding:.8rem 1.1rem"><div class="aksi">' + lencanaStatus(d.status) +
+      (!polaDummy(perkara.nomorLengkap) ? penjelasanDokumenLuarPola() : "") +
+      '<section class="kartu" style="padding:.8rem 1.1rem"><div class="aksi">' + lencanaStatus(d.status) + lencanaLuarPola(perkara.nomorLengkap) +
       '<label for="status-dok" class="label-form">Ubah status</label>' +
-      '<select id="status-dok" style="width:auto">' +
-      opsiHtml([["draf", "Draf"], ["perlu_tinjau", "Perlu tinjau"], ["siap_final", "Siap final"], ["final", "Final"], ["dibatalkan", "Dibatalkan"]], d.status) +
+      '<select id="status-dok" style="width:auto" aria-describedby="alasan-final">' + opsiStatus +
       '</select><button type="button" class="tombol kecil" data-act="status-dokumen">Terapkan status</button>' +
-      '<span class="lembut kecil-teks">Penghalang validasi mencegah siap final/final. Final mengunci dokumen ini; koreksi dibuat sebagai revisi baru.</span>' +
-      "</div></section>" +
-      panelValidasi(d) +
+      '<span class="lembut kecil-teks" id="alasan-final">' + esc(alasan.teks) + "</span>" +
+      "</div>" +
+      (S.galatStatus ? '<div class="galat-field" role="alert" style="margin-top:.6rem">' + esc(S.galatStatus) + "</div>" : "") +
+      "</section>" +
+      panelValidasi(d, validasi) +
       tabHtml("dokumen", daftarTab, tab) +
       (terkunci && tab !== "pratinjau" && tab !== "versi"
         ? '<div class="kotak-abu">Dokumen ' + esc(d.status) + " bersifat baca-saja di editor. Gunakan “Buat revisi” untuk koreksi; berkas dan versi lama tidak ditimpa.</div>" +
@@ -1244,8 +1390,8 @@
         : isi));
   }
 
-  function panelValidasi(d) {
-    var v = validasiDok(d);
+  function panelValidasi(d, v) {
+    v = v || validasiDok(d);
     var peringatan = v.warnings.filter(function (w) { return !diabaikan(d, w.key); });
     if (!v.blockers.length && !peringatan.length) {
       return '<div class="kotak-info validasi"><strong>Validasi bersih.</strong> Tidak ada penghalang atau peringatan aktif. Ini bukan penilaian hukum — redaksi akhir tetap ditentukan Panitera Pengganti.</div>';
@@ -1578,7 +1724,7 @@
     try { isi = blokDokumen(d).map(gambarBlok).join(""); }
     catch (e) { return '<div class="kotak-galat">Pratinjau gagal dibangun: ' + esc(e.message) + "</div>"; }
     return '<div class="kotak-abu">Pratinjau dan DOCX berasal dari blok terstruktur yang sama. Lebar A4 dan margin ditampilkan mendekati profil SK (Arial 12, spasi 1,5, margin atas 3 cm, bawah 3 cm, kiri 5 cm, kanan 1,5 cm); pemenggalan baris, pagination, dan total halaman akhir ditentukan Word — pratinjau ini tidak persis piksel.</div>' +
-      '<div class="aksi" style="margin-bottom:1rem"><button type="button" class="tombol utama-t" data-act="ekspor-docx">Ekspor DOCX</button></div>' +
+      '<div class="aksi" style="margin-bottom:1rem"><button type="button" class="tombol utama-t" data-act="ekspor-docx">' + (d.status === "final" ? "Ekspor DOCX final" : "Ekspor DOCX draf") + '</button></div>' +
       '<div class="meja-pratinjau"><div class="lembar">' + isi +
       '<div class="kaki-lembar">Hal. … dari … | ' + esc(footerDokumen(d)) + "</div></div></div>";
   }
@@ -1593,7 +1739,7 @@
           v.map(function (x) {
             return "<tr><td>" + esc(x.versi !== undefined ? x.versi : (x.version || "—")) + "</td><td>" +
               esc(fmtWaktu(x.dibuat || x.at || x.waktu || x.created)) + "</td><td>" + esc(x.note || x.catatan || "") +
-              "</td><td>" + esc(x.status || "") + "</td></tr>";
+              "</td><td>" + esc(PG ? PG.statusVersi(x) : ((x.document && x.document.status) || x.status || "—")) + "</td></tr>";
           }).join("") + "</tbody></table></div>"
         : '<p class="lembut">Belum ada versi tersimpan yang dikembalikan server. Gunakan “Simpan + versi” untuk menandai tonggak.</p>') +
       (arr(d.peringatanDiabaikan).length
@@ -1603,15 +1749,20 @@
       "</section>";
   }
 
-  function simpanDokumen(el, buatVersi, catatan) {
+  function simpanDokumen(el, buatVersi, catatan, statusTujuan) {
     var d = S.draf.dokumen;
     if (!d) return Promise.reject(new Error("Tidak ada dokumen."));
     if (el) el.disabled = true;
     sibuk("Menyimpan dokumen…");
-    return API.panggil("documentSave", { document: d, createVersion: !!buatVersi, note: catatan || "" })
+    /* Status tujuan ikut dalam kiriman yang sama (QA T-1): suntingan
+       berpenghalang pada dokumen Siap final tidak pernah disimpan sebagai
+       siap_final dulu. Draf di layar baru berubah sesudah server menerima. */
+    var kirim = clone(d);
+    if (statusTujuan) kirim.status = statusTujuan;
+    return API.panggil("documentSave", { document: kirim, createVersion: !!buatVersi, note: catatan || "" })
       .then(function (h) {
         sibuk("");
-        S.draf.dokumen = lengkapiDokumen(clone(h.document || d));
+        S.draf.dokumen = lengkapiDokumen(clone(h.document || kirim));
         S.drafId.dokumen = S.draf.dokumen.id;
         if (h.versions) S.versiDokumen = arr(h.versions);
         perbaruiBoot({ documents: h.documents });
@@ -1621,7 +1772,15 @@
       }).catch(function (e) { sibuk(""); if (el) el.disabled = false; throw e; });
   }
   AKSI["simpan-dokumen"] = function (el) {
-    simpanDokumen(el, false).then(function () { toast("Dokumen tersimpan."); rerender(); }).catch(galatToast);
+    simpanDokumen(el, false).then(function () { toast("Dokumen tersimpan."); rerender(); }).catch(function (e) {
+      var d = S.draf.dokumen;
+      if (d && d.status === "siap_final" && validasiDok(d).blockers.length) {
+        S.galatStatus = ((e && e.message) || "Simpanan ditolak server.") +
+          " Suntingan ini masih berpenghalang: perbaiki penghalangnya, atau turunkan status ke Draf atau Perlu tinjau — suntingan akan ikut tersimpan.";
+        rerender();
+      }
+      galatToast(e);
+    });
   };
   AKSI["simpan-versi"] = function (el) {
     var catatan = prompt("Catatan versi ini (boleh dikosongkan):", "");
@@ -1632,13 +1791,29 @@
     var d = S.draf.dokumen;
     var status = ($("#status-dok") || {}).value;
     if (!d || !status || status === d.status) return;
-    if ((status === "siap_final" || status === "final") && validasiDok(d).blockers.length) {
-      toast("Masih ada penghalang validasi. Perbaiki datanya atau pilih keadaan faktualnya secara eksplisit dulu.", true);
+    if (status === "siap_final" || status === "final") {
+      var alasan = alasanFinalDok(d);
+      if (alasan.terkunci) { toast(alasan.teks, true); rerender(); return; }
+    }
+    if (status === "final" && !confirm(S.kotor
+      ? "Ada suntingan yang belum tersimpan. Suntingan itu akan disimpan dulu, lalu dokumen difinalkan dan terkunci. Koreksi sesudahnya menjadi dokumen revisi baru. Lanjutkan?"
+      : "Final mengunci dokumen ini. Koreksi sesudahnya menjadi dokumen revisi baru, dan dokumen ini tidak ditimpa. Lanjutkan?")) return;
+    el.disabled = true;
+    if (S.kotor && status !== "siap_final" && status !== "final") {
+      /* Turun status + simpan suntingan dalam satu documentSave berstatus
+         tujuan; tidak ada documentStatus terpisah yang bisa tertinggal. */
+      simpanDokumen(null, false, "", status).then(function () {
+        S.galatStatus = "";
+        toast("Suntingan tersimpan dan status menjadi " + status.replace(/_/g, " ") + "."); rerender();
+      }).catch(function (e) {
+        el.disabled = false; sibuk("");
+        S.galatStatus = (e && e.message) || "Permintaan ditolak atau gagal di server dan belum terbukti tersimpan. Muat ulang data ini sebelum mencoba lagi.";
+        galatToast(e); rerender();
+      });
       return;
     }
-    if (status === "final" && !confirm("Final mengunci dokumen ini. Koreksi sesudahnya menjadi dokumen revisi baru. Lanjutkan?")) return;
     var jalan = S.kotor ? simpanDokumen(null, false) : Promise.resolve();
-    el.disabled = true; sibuk("Mengubah status…");
+    sibuk("Mengubah status…");
     jalan.then(function () { return API.panggil("documentStatus", { id: S.draf.dokumen.id, status: status }); })
       .then(function (h) {
         sibuk("");
@@ -1646,8 +1821,15 @@
         else S.draf.dokumen.status = status;
         perbaruiBoot({ documents: h.documents });
         API.isiCache("documentGet", { id: S.draf.dokumen.id }, { document: clone(S.draf.dokumen), versions: S.versiDokumen });
+        S.galatStatus = "";
         tandaiKotor(false); toast("Status menjadi " + status.replace(/_/g, " ") + "."); rerender();
-      }).catch(function (e) { el.disabled = false; sibuk(""); galatToast(e); });
+      }).catch(function (e) {
+        el.disabled = false; sibuk("");
+        /* Error server menetap di dekat kontrol status; suntingan di layar
+           dipertahankan dan dokumen tidak digambarkan final. */
+        S.galatStatus = (e && e.message) || "Permintaan ditolak atau gagal di server dan belum terbukti tersimpan. Muat ulang data ini sebelum mencoba lagi.";
+        galatToast(e); rerender();
+      });
   };
   AKSI["revisi-dokumen"] = function (el) {
     var lama = S.draf.dokumen;
@@ -1668,7 +1850,7 @@
         location.hash = "#/dokumen/" + encodeURIComponent(dok.id);
       }).catch(function (e) { el.disabled = false; sibuk(""); galatToast(e); });
   };
-  AKSI["ekspor-docx"] = function () {
+  function lakukanEksporDocx() {
     var d = S.draf.dokumen;
     if (!window.BA_DOCX) { toast("Modul DOCX (js/docx.js) tidak termuat.", true); return; }
     try {
@@ -1677,16 +1859,40 @@
       var blok = blokDokumen(d);
       Promise.resolve(window.BA_DOCX.createBlob(blok, meta)).then(function (blob) {
         unduhBlob(blob, window.BA_DOCX.fileName(clone(d)));
-        toast("DOCX dibuat dari blok yang sama dengan pratinjau. Periksa hasilnya di Word sebelum final.");
+        toast(d.status === "final"
+          ? "DOCX final dibuat dari blok yang sama dengan pratinjau."
+          : "DOCX draf dibuat. Periksa hasilnya di Word sebelum Siap final atau Final.");
       }).catch(galatToast);
     } catch (e) { galatToast(e); }
+  }
+  /* Ekspor draf berlabel memang alur periksa di Word; penghalang dan/atau
+     suntingan belum tersimpan hanya meminta satu konfirmasi jujur. */
+  AKSI["ekspor-docx"] = function () {
+    var d = S.draf.dokumen;
+    if (!d) return;
+    if (d.status === "final") { lakukanEksporDocx(); return; }
+    var v = validasiDok(d);
+    var pesan = PG ? PG.pesanEksporDraf({ penghalang: v.blockers.length, gagal: v.gagal, kotor: S.kotor })
+      : "Validasi belum dapat dijalankan, jadi kelengkapan dokumen ini belum terbukti.";
+    if (!pesan) { lakukanEksporDocx(); return; }
+    modal("<h2>Ekspor DOCX draf?</h2><p>" + esc(pesan) + "</p>" +
+      '<div class="kaki"><button type="button" class="tombol" data-act="tutup-modal">Batal</button>' +
+      '<button type="button" class="tombol utama-t" data-act="ekspor-docx-pasti">Tetap ekspor draf</button></div>');
   };
+  AKSI["ekspor-docx-pasti"] = function () { tutupModal(); lakukanEksporDocx(); };
 
   /* ---------------- Audio & transkrip ---------------- */
   function jobBerjalan(j) { return /antre|antri|pending|proses|running|berjalan|queued|submitted|unggah/i.test(teks(j && j.status)); }
   function jobGagal(j) { return /gagal|error|failed/i.test(teks(j && j.status)); }
   function audioDari(id) { return arr(boot().audios).filter(function (a) { return a.id === id; })[0] || {}; }
   function kasusMeta(id) { return arr(boot().cases).filter(function (c) { return c.id === id; })[0] || {}; }
+  function nomorAudio(a) { return kasusMeta((a || {}).caseId).nomorLengkap || ""; }
+  function kasusJobId(j) { j = j || {}; return j.caseId || audioDari(j.audioId).caseId || ""; }
+  function nomorJob(j) { return kasusMeta(kasusJobId(j)).nomorLengkap || ""; }
+  function kontrolAudioIni(a) {
+    if (!PG) return { terkunci: true, teks: "Modul pengamanan tidak termuat; transkripsi AI dimatikan di layar ini." };
+    return PG.kontrolAudio({ nomor: nomorAudio(a), size: (a || {}).size, serverCukup: serverCukup(), batasByte: plafonAiIni() });
+  }
 
   function barisJob(j) {
     var a = audioDari(j.audioId);
@@ -1695,59 +1901,147 @@
       esc(a.name || "Pekerjaan transkripsi") + "</a>" +
       '<div class="meta">' + esc(j.actualProvider || j.provider || "") + (j.actualModel || j.model ? " · " + esc(j.actualModel || j.model) : "") +
       " · Percobaan " + esc(Array.isArray(j.attempts) ? j.attempts.length : (j.attempts || 0)) + " · " + esc(fmtWaktu(j.updated || j.created)) +
-      (j.error ? " · " + esc(j.error) : "") + "</div></div>" + lencanaStatus(j.status) + "</article>";
+      (j.error ? " · " + esc(j.error) : "") + "</div>" +
+      (PG && serverAudioBesar() && (j.status === "antre" || j.status === "proses")
+        ? '<div class="meta">' + esc(PG.tahapPekerjaan(j).judul) + esc(ringkasByte(j.progress)) + "</div>" : "") +
+      "</div>" + lencanaLuarPola(nomorJob(j)) + lencanaStatus(j.status) + "</article>";
   }
   function barisAudio(a) {
     var jobs = arr(boot().jobs).filter(function (j) { return j.audioId === a.id; });
+    var kontrol = kontrolAudioIni(a);
     return '<article class="baris-data"><div class="inti">' +
       '<span class="utama-teks">' + esc(a.name || "Audio") + "</span>" +
       '<div class="meta">' + esc(kasusMeta(a.caseId).nomorLengkap || "") + " · " + esc(fmtUkuran(a.size)) +
       (a.duration ? " · " + esc(fmtDetik(a.duration)) : "") + " · " + esc(fmtWaktu(a.dibuat)) +
-      (jobs.length ? " · " + jobs.length + " pekerjaan transkripsi" : "") + "</div></div>" +
-      lencanaStatus(a.status || "terunggah") +
+      (jobs.length ? " · " + jobs.length + " pekerjaan transkripsi" : "") +
+      (a.hashVerified === true ? " · hash terverifikasi" : a.hashVerified === false ? " · hash belum terverifikasi" : "") + "</div>" +
+      (kontrol.terkunci ? '<div class="meta" id="alasan-audio-' + esc(a.id) + '">' + esc(kontrol.teks) + "</div>" : "") + "</div>" +
+      lencanaLuarPola(nomorAudio(a)) + lencanaStatus(a.status || "terunggah") +
       '<div class="aksi">' +
       (jobs.length ? '<a class="tombol kecil" href="#/audio/job/' + encodeURIComponent(jobs[0].id) + '" data-pf-job="' + esc(jobs[0].id) + '">Buka transkrip</a>' : "") +
-      '<button type="button" class="tombol kecil utama-t" data-act="minta-transkripsi" data-id="' + esc(a.id) + '">Transkripsi API…</button>' +
+      '<button type="button" class="tombol kecil utama-t" data-act="minta-transkripsi" data-id="' + esc(a.id) + '"' +
+      (kontrol.terkunci ? ' disabled aria-describedby="alasan-audio-' + esc(a.id) + '"' : "") + '>Transkripsi API…</button>' +
       "</div></article>";
   }
+
+  /* Pernyataan unggah berlaku satu pasangan perkara+berkas: diganti salah
+     satunya atau unggahan berhasil, centang kosong lagi. */
+  function unggahSiap() {
+    var u = S.draf.unggah || {};
+    return !!(PG && u.caseId && polaDummy(kasusMeta(u.caseId).nomorLengkap) &&
+      S.berkasAudio && PG.periksaAudio(S.berkasAudio, batasAudioIni()).sah && S.setujuUnggah);
+  }
+  function segarkanTombolUnggah() {
+    var t = $("#tombol-unggah"), h = $("#petunjuk-unggah");
+    if (t) t.disabled = !unggahSiap();
+    if (h) h.hidden = unggahSiap();
+  }
+  function galatBerkasDari(f) {
+    if (!f || !PG) return "";
+    var hasil = PG.periksaAudio(f, batasAudioIni());
+    if (hasil.sah) return "";
+    if (hasil.sebab === "format") return "Format berkas ini belum didukung. Pilih berkas MP3, WAV, M4A, atau OGG. Berkas belum diunggah dan belum dikirim ke penyedia AI.";
+    if (hasil.sebab === "kosong") return "Berkas ini kosong atau ukurannya tidak dapat dibaca, jadi belum dapat diunggah. Pilih berkas audio dummy lain.";
+    /* Byte persis selalu ikut: 100 MB + 1 byte tidak boleh terbaca tepat batas. */
+    return "Berkas ini " + fmtUkuran(f.size) + " (" + PG.bytePersis(f.size) + "), melebihi batas " + labelBatasIni() +
+      " (" + PG.bytePersis(batasAudioIni()) + "). Pilih audio dummy lain, atau kecilkan berkasnya di luar aplikasi lalu pilih kembali. " +
+      "Aplikasi tidak memotong rekaman menurut durasi. Berkas belum diunggah dan belum dikirim ke penyedia AI.";
+  }
+  function infoBerkasTeks(f) {
+    if (!f) return "";
+    return f.name + " · " + fmtUkuran(f.size) +
+      (Number(f.size) === batasAudioIni() ? " · tepat pada batas " + labelBatasIni() : "") +
+      (S.durasiAudio ? " · durasi " + fmtDetik(S.durasiAudio) : " · durasi tidak terbaca peramban") +
+      (PG && PG.hashBrowserDilewati(f.size) ? ". " + PG.TEKS_HASH_DILEWATI : "");
+  }
+  /* " · 32,00 MB dari 100,00 MB · 32%" atau kosong bila byte tidak dilaporkan. */
+  function ringkasByte(pr) {
+    if (!PG || !pr) return "";
+    var persen = PG.persenByte(pr.bytesDone, pr.bytesTotal);
+    return persen === null ? "" : " · " + fmtUkuran(pr.bytesDone) + " dari " + fmtUkuran(pr.bytesTotal) + " · " + persen + "%";
+  }
+  function bilahKemajuan(persen, label) {
+    if (persen === null || persen === undefined) {
+      return '<div class="progres tak-tentu" role="progressbar" aria-label="' + esc(label) + '"><div></div></div>';
+    }
+    return '<div class="progres" role="progressbar" aria-label="' + esc(label) + '" aria-valuemin="0" aria-valuemax="100" aria-valuenow="' +
+      persen + '"><div style="width:' + persen + '%"></div></div>';
+  }
+  /* Panel unggah menetap di formulir (bukan toast): kemajuan, selesai, galat,
+     dan jalan keluar yang benar-benar ada tetap terlihat sesudah render ulang. */
+  function panelUnggahHtml() {
+    var k = S.unggahKeadaan;
+    if (!k) return "";
+    return '<div class="' + (k.jenis === "galat" ? "kotak-galat" : "kotak-info") + '" style="margin-top:.8rem"' +
+      (k.jenis === "galat" ? ' role="alert"' : "") + "><strong>" + esc(k.judul) + "</strong>" +
+      (k.jenis === "jalan" ? bilahKemajuan(k.persen, "Kemajuan unggah") : "") +
+      '<p style="margin:.4rem 0 0">' + esc(k.teks) + "</p>" +
+      '<div class="aksi" style="margin-top:.6rem">' +
+      (k.bisaBatal ? '<button type="button" class="tombol" data-act="batalkan-unggahan">Batalkan unggahan</button>' : "") +
+      (k.lanjutFinalize ? '<button type="button" class="tombol utama-t" data-act="lanjutkan-finalize">Lanjutkan penyelesaian unggahan</button>' : "") +
+      (k.ulang ? '<button type="button" class="tombol" data-act="unggah-audio">Unggah ulang dari awal</button>' : "") +
+      (k.audioId ? '<button type="button" class="tombol utama-t" data-act="minta-transkripsi" data-id="' + esc(k.audioId) + '">Buat transkripsi AI</button>' : "") +
+      "</div></div>";
+  }
+  function aturKeadaanUnggah(k) {
+    S.unggahKeadaan = k;
+    var w = $("#panel-unggah");
+    if (w) w.innerHTML = panelUnggahHtml();
+  }
+  function batalkanUnggahanDiam() { if (S.unggahBerjalan) S.unggahBerjalan.batal = true; }
 
   function layarAudio() {
     S.gambarUlang = layarAudio;
     if (!S.draf.unggah) S.draf.unggah = { caseId: "", documentId: "", personId: "" };
     var u = S.draf.unggah;
     var k = S.unggahKasus && S.unggahKasus.id === u.caseId ? S.unggahKasus : null;
-    var maks = pengaturan().maxAudioMB;
+    var mati = S.unggahBerjalan ? " disabled" : ""; /* yang terkirim tidak berubah di tengah jalan */
     isiLayar(
       kepala("Pemeriksaan ahli/saksi", "Audio & Transkrip",
-        "Gemini jalur utama, Groq cadangan. Hasil mesin selalu draf; pemetaan pembicara dan koreksi ditentukan Anda.", "") +
-      SPANDUK_DUMMY +
+        (serverAudioBesar() ? "Gemini untuk berkas sampai " + labelPlafonIni() + " utuh, Groq hanya berkas kecil sampai 25 MB. " : "Gemini jalur utama, Groq cadangan. ") +
+        "Hasil mesin selalu draf; pemetaan pembicara dan koreksi ditentukan Anda.", "") +
+      spandukDummy() +
       '<section class="kartu"><h2>Unggah audio dummy</h2>' +
-      '<p class="lembut">MP3, WAV, M4A, atau OGG' + (maks ? ", maksimum " + esc(maks) + " MB" : "") +
-      ". Berkas dikirim per potongan ke server aplikasi; unggahan ke penyedia AI adalah tindakan terpisah dengan persetujuan eksplisit. Isi berkas tetap diperiksa server, bukan hanya ekstensinya.</p>" +
+      '<p class="lembut">MP3, WAV, M4A, atau OGG, maksimum ' + esc(labelBatasIni()) + '. ' +
+      (serverAudioBesar()
+        ? "Rekaman dikirim sebagai satu berkas utuh dan tidak dipotong menurut durasi; pengiriman jaringan dapat berjalan per potongan teknis. "
+        : serverCukup() ? "Batas ini dikunci server pada backend saat ini. " : "Batas ini dari layar ini; server lama belum menegakkannya. ") +
+      "Berkas diunggah ke Drive aplikasi saja — pengiriman ke penyedia AI adalah tindakan terpisah dengan persetujuan tersendiri. " +
+      "Isi berkas tetap diperiksa server, bukan hanya ekstensinya.</p>" +
+      (serverAudioBesar() && batasAudioIni() < plafonAiIni()
+        ? '<p class="lembut kecil-teks">Batas unggah baru saat ini ' + esc(labelBatasIni()) + " karena diturunkan Admin. Plafon aplikasi 100 MB tidak membuka unggahan baru di atas batas saat ini; " +
+          "audio lama berpola dummy sampai 100 MB tetap dapat ditranskripsikan dengan persetujuan AI baru.</p>" : "") +
       '<div class="ladang">' +
-      '<div class="isian"><label for="unggah-kasus">Perkara</label><select id="unggah-kasus" data-ubah="unggah-kasus">' +
+      '<div class="isian"><label for="unggah-kasus">Perkara</label><select id="unggah-kasus" data-ubah="unggah-kasus"' + mati + '>' +
       '<option value="">— pilih perkara —</option>' +
-      opsiHtml(arr(boot().cases).map(function (c) { return [c.id, c.nomorLengkap || c.id]; }), u.caseId) + "</select></div>" +
-      '<div class="isian"><label for="unggah-dok">Dokumen S11/S12 (opsional)</label><select id="unggah-dok" data-ubah="unggah-dok">' +
+      arr(boot().cases).map(function (c) {
+        var luar = !polaDummy(c.nomorLengkap);
+        return '<option value="' + esc(c.id) + '"' + (u.caseId === c.id ? " selected" : "") + (luar ? " disabled" : "") + ">" +
+          esc((c.nomorLengkap || c.id) + (luar ? " — di luar pola dummy (terkunci)" : "")) + "</option>";
+      }).join("") + "</select></div>" +
+      '<div class="isian"><label for="unggah-dok">Dokumen S11/S12 (opsional)</label><select id="unggah-dok" data-ubah="unggah-dok"' + mati + '>' +
       '<option value="">— tanpa dokumen —</option>' +
       opsiHtml(arr(boot().documents).filter(function (d) { return (!u.caseId || d.caseId === u.caseId) && (d.preset === "S11" || d.preset === "S12"); })
         .map(function (d) { return [d.id, d.preset + " · " + (d.nomorLengkap || "") + " · " + fmtTanggal(d.tanggal)]; }), u.documentId) + "</select></div>" +
-      '<div class="isian"><label for="unggah-orang">Orang diperiksa (opsional)</label><select id="unggah-orang" data-ubah="unggah-orang">' +
+      '<div class="isian"><label for="unggah-orang">Orang diperiksa (opsional)</label><select id="unggah-orang" data-ubah="unggah-orang"' + mati + '>' +
       '<option value="">— satu sidang / belum ditentukan —</option>' +
       opsiHtml(arr(k && k.orang).map(function (o) { return [o.id, (o.jenis === "ahli" ? "Ahli" : "Saksi") + " — " + (o.nama || o.id)]; }), u.personId) + "</select></div>" +
       '<div class="isian"><label for="berkas-audio">Berkas audio dummy</label>' +
-      '<input type="file" id="berkas-audio" data-ubah="berkas-audio" accept=".mp3,.wav,.m4a,.ogg,audio/mpeg,audio/wav,audio/x-wav,audio/mp4,audio/ogg"></div>' +
+      '<input type="file" id="berkas-audio" data-ubah="berkas-audio" accept=".mp3,.wav,.m4a,.ogg,audio/mpeg,audio/wav,audio/x-wav,audio/mp4,audio/ogg" aria-describedby="galat-berkas"' + mati + '></div>' +
       "</div>" +
       '<div id="info-berkas" class="lembut kecil-teks" style="margin-top:.6rem">' +
-      (S.berkasAudio ? esc(S.berkasAudio.name) + " · " + esc(fmtUkuran(S.berkasAudio.size)) +
-        (S.durasiAudio ? " · durasi " + esc(fmtDetik(S.durasiAudio)) : " · durasi tidak terbaca peramban") : "") + "</div>" +
-      '<div id="wadah-progres" hidden><div class="progres" role="progressbar" aria-label="Progres unggah"><div id="progres-unggah" style="width:0%"></div></div>' +
-      '<p class="lembut kecil-teks" id="teks-progres"></p></div>' +
-      '<div class="aksi" style="margin-top:.8rem"><button type="button" class="tombol utama-t" data-act="unggah-audio">Unggah ke server aplikasi</button></div>' +
+      esc(infoBerkasTeks(S.berkasAudio)) + "</div>" +
+      '<div id="galat-berkas" class="galat-field" role="alert" style="margin-top:.5rem"' + (S.galatBerkas ? "" : " hidden") + ">" + esc(S.galatBerkas || "") + "</div>" +
+      '<div class="centang"><input type="checkbox" id="setuju-unggah" data-ubah="setuju-unggah"' + (S.setujuUnggah ? " checked" : "") + mati + ">" +
+      '<label for="setuju-unggah">' + esc(PG ? PG.PERNYATAAN_UNGGAH : "") + "</label></div>" +
+      '<div id="panel-unggah">' + panelUnggahHtml() + "</div>" +
+      '<div class="aksi" style="margin-top:.8rem"><button type="button" class="tombol utama-t" id="tombol-unggah" data-act="unggah-audio" aria-describedby="petunjuk-unggah"' +
+      (unggahSiap() && !S.unggahBerjalan ? "" : " disabled") + '>Unggah ke Drive aplikasi</button>' +
+      '<span class="lembut kecil-teks" id="petunjuk-unggah"' + (unggahSiap() ? " hidden" : "") + '>Pilih perkara berpola dummy dan berkas yang sah, lalu centang pernyataan dummy.</span></div>' +
       "</section>" +
       '<div class="bagian-judul"><h2 style="flex:1;margin:0">Audio</h2></div>' +
       '<div class="daftar">' + (arr(boot().audios).length ? arr(boot().audios).map(barisAudio).join("")
-        : '<div class="kosong">Belum ada audio dummy.</div>') + "</div>" +
+        : '<div class="kosong">Belum ada audio.</div>') + "</div>" +
       '<div class="bagian-judul"><h2 style="flex:1;margin:0">Pekerjaan transkripsi</h2></div>' +
       '<div class="daftar">' + (arr(boot().jobs).length ? arr(boot().jobs).map(barisJob).join("")
         : '<div class="kosong">Belum ada pekerjaan. Transkripsi hanya berjalan sesudah persetujuan dummy eksplisit.</div>') + "</div>" +
@@ -1759,6 +2053,7 @@
 
   UBAH["unggah-kasus"] = function (el) {
     S.draf.unggah.caseId = el.value; S.draf.unggah.documentId = ""; S.draf.unggah.personId = ""; S.unggahKasus = null;
+    S.setujuUnggah = false; S.unggahKeadaan = null; S.finalizeTertunda = null; /* pernyataan tidak pindah antarperkara */
     if (el.value) {
       API.baca("caseGet", { id: el.value }).then(function (d) {
         S.unggahKasus = lengkapiKasus(clone(d.case || d));
@@ -1769,23 +2064,31 @@
   };
   UBAH["unggah-dok"] = function (el) { S.draf.unggah.documentId = el.value; };
   UBAH["unggah-orang"] = function (el) { S.draf.unggah.personId = el.value; };
+  UBAH["setuju-unggah"] = function (el) { S.setujuUnggah = !!el.checked; segarkanTombolUnggah(); };
   UBAH["berkas-audio"] = function (el) {
     var f = el.files && el.files[0];
     S.berkasAudio = f || null; S.durasiAudio = 0;
+    S.setujuUnggah = false; S.unggahKeadaan = null; S.finalizeTertunda = null; var pw = $("#panel-unggah"); if (pw) pw.innerHTML = ""; /* pernyataan tidak pindah antarberkas */
+    var centang = $("#setuju-unggah"); if (centang) centang.checked = false;
+    S.galatBerkas = galatBerkasDari(f);
+    var galat = $("#galat-berkas");
+    if (galat) { galat.textContent = S.galatBerkas; galat.hidden = !S.galatBerkas; }
+    segarkanTombolUnggah();
     if (!f) return;
     var u = URL.createObjectURL(f);
     var a = document.createElement("audio");
     a.preload = "metadata";
     a.onloadedmetadata = function () {
-      if (isFinite(a.duration)) S.durasiAudio = Math.round(a.duration * 100) / 100;
+      /* Ke atas ke milidetik: 900,004 detik tidak boleh terbaca 900,00. */
+      S.durasiAudio = PG ? PG.durasiDariPeramban(a.duration) : 0;
       URL.revokeObjectURL(u);
       var info = $("#info-berkas");
-      if (info) info.textContent = f.name + " · " + fmtUkuran(f.size) + (S.durasiAudio ? " · durasi " + fmtDetik(S.durasiAudio) : " · durasi tidak terbaca peramban");
+      if (info) info.textContent = infoBerkasTeks(f);
     };
     a.onerror = function () { URL.revokeObjectURL(u); };
     a.src = u;
     var info = $("#info-berkas");
-    if (info) info.textContent = f.name + " · " + fmtUkuran(f.size);
+    if (info) info.textContent = infoBerkasTeks(f);
   };
 
   function mimeAudio(f) {
@@ -1802,109 +2105,238 @@
     });
   }
   function sha256Berkas(f) {
-    if (!window.crypto || !crypto.subtle || f.size > 67108864 || !f.arrayBuffer) return Promise.resolve("");
+    /* >64 MB dilewati dengan sengaja dan dikatakan di info berkas/panel
+       selesai (PG.TEKS_HASH_DILEWATI); digest menuntut berkas utuh. */
+    if (!window.crypto || !crypto.subtle || !PG || PG.hashBrowserDilewati(f.size) || !f.arrayBuffer) return Promise.resolve("");
     return f.arrayBuffer().then(function (b) { return crypto.subtle.digest("SHA-256", b); })
       .then(function (h) {
         return Array.prototype.map.call(new Uint8Array(h), function (x) { return (x < 16 ? "0" : "") + x.toString(16); }).join("");
       }).catch(function () { return ""; });
   }
 
+  function jeda(ms) { return new Promise(function (ok) { setTimeout(ok, ms); }); }
+  function panelBatalUnggah() {
+    S.unggahBerjalan = null; S.finalizeTertunda = null; sibuk("");
+    aturKeadaanUnggah({ jenis: "batal", judul: "Unggahan dibatalkan.",
+      teks: "Berkas ini belum dinyatakan utuh tersimpan dan belum dikirim ke penyedia AI. Potongan sementara yang sudah sampai ke server tidak dijanjikan sudah dibersihkan." });
+    rerender();
+  }
+  function unggahSukses(d) {
+    S.unggahBerjalan = null; S.finalizeTertunda = null; sibuk("");
+    perbaruiBoot({ audios: d.audios });
+    var audioId = d.audio && d.audio.id;
+    S.berkasAudio = null; S.durasiAudio = 0; S.setujuUnggah = false; S.galatBerkas = "";
+    var aSelesai = d.audio || {};
+    aturKeadaanUnggah({ jenis: "selesai", judul: "Audio dummy terunggah ke Drive aplikasi.",
+      teks: "Belum ada yang dikirim ke penyedia AI. Transkripsi adalah tindakan terpisah dengan persetujuan tersendiri." +
+        (aSelesai.hashVerified === true ? " Sidik jari SHA-256 berkas ini terverifikasi server."
+          : aSelesai.hashVerified === false && PG && PG.hashBrowserDilewati(aSelesai.size) ? " " + PG.TEKS_HASH_DILEWATI
+          : aSelesai.hashVerified === false ? " Sidik jari SHA-256 berkas ini belum terverifikasi server."
+          : PG && PG.hashBrowserDilewati(aSelesai.size) ? " " + PG.TEKS_HASH_DILEWATI : ""),
+      audioId: audioId || "" });
+    rerender();
+  }
+  /* Penyelesaian dapat menjawab pending (v1.2): panggil lagi, server
+     melanjutkan checkpoint-nya. Galat sementara juga boleh dipanggil lagi,
+     jadi unggahan yang sama tidak diulang dari awal. 100% hanya sesudah
+     server memastikan berkas utuh. */
+  function selesaikanUnggahan(keadaan, uploadId, jumlah, nama) {
+    if (keadaan.batal) { panelBatalUnggah(); return Promise.resolve(null); }
+    return API.panggil("audioFinalize", { uploadId: uploadId, parts: jumlah }).then(function (d) {
+      if (d && d.pending) {
+        if (keadaan.batal) { panelBatalUnggah(); return null; }
+        var pr = d.progress || {};
+        aturKeadaanUnggah({ jenis: "jalan", judul: "Menyelesaikan unggahan", bisaBatal: true,
+          persen: PG.persenByte(pr.bytesDone, pr.bytesTotal),
+          teks: nama + " · server menyimpan berkas utuh ke Drive aplikasi" + ringkasByte(pr) +
+            ". Biarkan tab ini terbuka; berkas belum dikirim ke penyedia AI." });
+        return jeda(3000).then(function () { return selesaikanUnggahan(keadaan, uploadId, jumlah, nama); });
+      }
+      unggahSukses(d || {});
+      return d;
+    }).catch(function (e) {
+      S.unggahBerjalan = null; sibuk("");
+      if (serverAudioBesar()) S.finalizeTertunda = { uploadId: uploadId, parts: jumlah, nama: nama };
+      aturKeadaanUnggah({ jenis: "galat", judul: "Penyelesaian unggahan belum terbukti selesai.",
+        teks: ((e && e.message) || "Hubungan terputus sebelum server memastikan berkas utuh tersimpan.") +
+          " Periksa daftar audio lebih dulu; bila berkasnya belum ada, " +
+          (serverAudioBesar() ? "lanjutkan penyelesaian unggahan ini dari checkpoint server." : "unggah ulang dari awal.") +
+          " Belum ada yang dikirim ke penyedia AI.",
+        lanjutFinalize: serverAudioBesar(), ulang: !serverAudioBesar() });
+      rerender();
+      return null;
+    });
+  }
+  AKSI["batalkan-unggahan"] = function () {
+    if (!S.unggahBerjalan) return;
+    if (!confirm("Batalkan unggahan ini? Berkas belum dinyatakan utuh tersimpan di Drive aplikasi, dan Anda harus memilih serta mengunggahnya lagi bila masih diperlukan. Permintaan yang sedang berjalan dapat tetap sampai ke server.")) return;
+    batalkanUnggahanDiam();
+    aturKeadaanUnggah({ jenis: "jalan", judul: "Membatalkan unggahan…", persen: null,
+      teks: "Menunggu permintaan yang sedang berjalan berhenti di titik berikutnya." });
+  };
+  AKSI["lanjutkan-finalize"] = function () {
+    var t = S.finalizeTertunda;
+    if (!t || S.unggahBerjalan) return;
+    var keadaan = { batal: false };
+    S.unggahBerjalan = keadaan;
+    aturKeadaanUnggah({ jenis: "jalan", judul: "Menyelesaikan unggahan", bisaBatal: true, persen: null,
+      teks: "Melanjutkan penyelesaian dari checkpoint server. Biarkan tab ini terbuka." });
+    rerender();
+    selesaikanUnggahan(keadaan, t.uploadId, t.parts, t.nama);
+  };
+
   AKSI["unggah-audio"] = function (el) {
+    if (S.unggahBerjalan) return;
     var u = S.draf.unggah, f = S.berkasAudio;
     if (!u.caseId) { toast("Pilih perkara dulu.", true); return; }
+    if (!polaDummy(kasusMeta(u.caseId).nomorLengkap)) { toast("Perkara ini di luar pola dummy; unggah audio baru " + kataDikunci() + ".", true); return; }
     if (!f) { toast("Pilih berkas audio dummy dulu.", true); return; }
-    if (!/\.(mp3|wav|m4a|ogg)$/i.test(f.name)) { toast("Format yang diterima hanya MP3, WAV, M4A, dan OGG.", true); return; }
-    var maks = Number(pengaturan().maxAudioMB) || 0;
-    if (maks && f.size > maks * 1048576) { toast("Berkas " + fmtUkuran(f.size) + " melebihi batas aplikasi " + maks + " MB. Batas penyedia dapat berbeda.", true); return; }
-    el.disabled = true;
-    var wadah = $("#wadah-progres"); if (wadah) wadah.hidden = false;
-    var maju = function (persen, teksP) {
-      var b = $("#progres-unggah"), t = $("#teks-progres");
-      if (b) b.style.width = persen + "%";
-      if (t) t.textContent = teksP;
-    };
+    S.galatBerkas = galatBerkasDari(f); /* tepat pada batas diterima; +1 byte, format lain, 0 byte ditolak */
+    if (!PG || S.galatBerkas) { toast(S.galatBerkas || "Modul pengamanan tidak termuat.", true); rerender(); return; }
+    if (!S.setujuUnggah) { toast("Pernyataan dummy wajib dicentang sebelum unggah.", true); return; }
+    var keadaan = { batal: false };
+    S.unggahBerjalan = keadaan; S.finalizeTertunda = null;
+    aturKeadaanUnggah({ jenis: "jalan", judul: "Mengunggah ke Drive aplikasi", bisaBatal: true, persen: 0,
+      teks: f.name + " · " + fmtUkuran(0) + " dari " + fmtUkuran(f.size) + " · 0%. Biarkan tab ini terbuka sampai unggahan selesai. Berkas belum dikirim ke penyedia AI." });
+    rerender();
     sibuk("Mengunggah audio…");
     sha256Berkas(f).then(function (hash) {
-      var data = { caseId: u.caseId, name: f.name, mime: mimeAudio(f), size: f.size, duration: S.durasiAudio || 0 };
+      if (keadaan.batal) throw { batalUnggah: true };
+      var data = { caseId: u.caseId, name: f.name, mime: mimeAudio(f), size: f.size, duration: S.durasiAudio || 0,
+        consent: PG.consentDummy(PG.PERNYATAAN_UNGGAH) };
       if (u.documentId) data.documentId = u.documentId;
       if (u.personId) data.personId = u.personId;
       if (hash) data.sha256 = hash;
       return API.panggil("audioBegin", data);
     }).then(function (awal) {
-      var ukuran = Math.max(65536, Math.min(Number(awal.partSize) || 524288, 8388608));
+      /* Ukuran potongan persis dari server (2 MB; 100 MB = 50 potongan):
+         panjang tiap potongan diikat server, jadi jangan dijepit sendiri. */
+      var ukuran = Number(awal.partSize) > 0 ? Math.floor(Number(awal.partSize)) : PG.UKURAN_POTONGAN_BYTE;
       var jumlah = Math.max(1, Math.ceil(f.size / ukuran));
-      var rantai = Promise.resolve();
-      for (var i = 0; i < jumlah; i++) {
-        (function (i) {
-          rantai = rantai.then(function () {
-            maju(Math.round(i / jumlah * 100), "Mengirim potongan " + (i + 1) + " dari " + jumlah + "…");
-            return blobKeBase64(f.slice(i * ukuran, Math.min(f.size, (i + 1) * ukuran)))
-              .then(function (b64) { return API.panggil("audioPart", { uploadId: awal.uploadId, index: i, base64: b64 }); });
+      var kirim = function (i) {
+        if (keadaan.batal) throw { batalUnggah: true };
+        if (i >= jumlah) {
+          aturKeadaanUnggah({ jenis: "jalan", judul: "Menyelesaikan unggahan", bisaBatal: true, persen: null,
+            teks: "Semua bagian sudah dikirim dari browser ini. Menunggu server memastikan berkas utuh tersimpan di Drive aplikasi." });
+          return selesaikanUnggahan(keadaan, awal.uploadId, jumlah, f.name);
+        }
+        return blobKeBase64(f.slice(i * ukuran, Math.min(f.size, (i + 1) * ukuran)))
+          .then(function (b64) {
+            if (keadaan.batal) throw { batalUnggah: true };
+            return API.panggil("audioPart", { uploadId: awal.uploadId, index: i, base64: b64 });
+          })
+          .then(function () {
+            /* Kemajuan hanya dari potongan yang sudah diakui server. */
+            var selesai = Math.min(f.size, (i + 1) * ukuran);
+            if (i + 1 < jumlah) aturKeadaanUnggah({ jenis: "jalan", judul: "Mengunggah ke Drive aplikasi", bisaBatal: true,
+              persen: PG.persenByte(selesai, f.size),
+              teks: f.name + " · " + fmtUkuran(selesai) + " dari " + fmtUkuran(f.size) + " · " + PG.persenByte(selesai, f.size) +
+                "% (potongan " + (i + 1) + " dari " + jumlah + "). Biarkan tab ini terbuka sampai unggahan selesai. Berkas belum dikirim ke penyedia AI." });
+            return kirim(i + 1);
           });
-        })(i);
-      }
-      return rantai.then(function () {
-        maju(100, "Menyelesaikan unggahan…");
-        return API.panggil("audioFinalize", { uploadId: awal.uploadId, parts: jumlah });
-      });
-    }).then(function (d) {
-      sibuk("");
-      perbaruiBoot({ audios: d.audios });
-      S.berkasAudio = null; S.durasiAudio = 0;
-      toast("Audio dummy terunggah. Belum ada yang dikirim ke penyedia AI.");
-      rerender();
+      };
+      return kirim(0);
     }).catch(function (e) {
-      sibuk(""); el.disabled = false;
-      maju(0, "Unggahan gagal: " + e.message + " Potongan yang sudah diterima server tidak dihapus aplikasi ini; unggah ulang membuat unggahan baru.");
-      galatToast(e);
+      if (e && e.batalUnggah) { panelBatalUnggah(); return; }
+      S.unggahBerjalan = null; sibuk("");
+      aturKeadaanUnggah({ jenis: "galat", judul: "Unggahan belum selesai.", ulang: true,
+        teks: ((e && e.message) || "Hubungan terputus sebelum server memastikan berkas utuh tersimpan.") +
+          " Periksa daftar audio lebih dulu; bila berkasnya belum ada, unggah ulang dari awal dari tab ini. " +
+          "Potongan sementara yang sudah sampai tidak dijanjikan sudah dibersihkan. Belum ada yang dikirim ke penyedia AI." });
+      rerender();
     });
   };
 
   /* ---- Gerbang persetujuan dummy ---- */
-  var PERNYATAAN_DUMMY = "Saya menyatakan berkas ini dummy fiktif, bukan rekaman atau data perkara nyata, " +
-    "dan menyetujui pengirimannya ke penyedia serta model yang ditampilkan untuk transkripsi uji.";
+  var PERNYATAAN_DUMMY = PG ? PG.PERNYATAAN_AI : "";
   AKSI["minta-transkripsi"] = function (el) {
     var a = audioDari(el.dataset.id);
+    var kontrol = kontrolAudioIni(a);
+    if (kontrol.terkunci) { toast(kontrol.teks, true); return; }
     el.disabled = true;
     API.baca("caseGet", { id: a.caseId }).then(function (d) {
       var k = lengkapiKasus(clone(d.case || d));
-      S.kirim = { audio: a, provider: pengaturan().geminiConfigured ? "gemini" : "groq", kamus: arr(k.kamus), kasus: k };
+      var groqMati = PG.kontrolPenyedia({ provider: "groq", size: a.size, batasGroq: batasGroqIni() }).terkunci;
+      S.kirim = { audio: a, kamus: arr(k.kamus), kasus: k, galat: "",
+        provider: groqMati || pengaturan().geminiConfigured ? "gemini" : "groq" };
       gambarModalPersetujuan();
     }).catch(function (e) { el.disabled = false; galatToast(e); });
   };
   function modelPenyedia(p) { return p === "groq" ? pengaturan().groqModel : pengaturan().geminiModel; }
+  /* Bahasa pembicara mengikuti durasi yang diketahui, bukan ukuran berkas. */
+  function teksPembicara(a, provider) {
+    if (!serverAudioBesar()) return "";
+    if (provider === "groq") return "Groq tidak memberi label pembicara; segmen hanya mempunyai penanda waktu dan dipetakan manual.";
+    var jalur = PG.jalurPembicara(a.duration);
+    if (jalur === "label") return "Durasi " + fmtDetik(a.duration) + ". Label pembicara akan diminta, tetapi hasilnya tetap harus dipetakan dan dikoreksi manual.";
+    if (jalur === "tanpa") return (Number(a.duration) < 901 ? "Durasi sedikit di atas 15 menit." : "Durasi " + fmtDetik(a.duration) + ", lebih dari 15 menit.") +
+      " Hasilnya berupa transkrip dengan penanda waktu tanpa label pembicara; pembicara dipetakan manual per segmen.";
+    return "Durasi belum dapat dibaca. Label pembicara hanya diminta untuk rekaman 15 menit atau kurang; rekaman yang lebih panjang menghasilkan penanda waktu tanpa label pembicara dan dipetakan manual.";
+  }
   function gambarModalPersetujuan() {
-    var k = S.kirim, a = k.audio, set = pengaturan();
+    var k = S.kirim, a = k.audio, set = pengaturan(), besar = serverAudioBesar();
     var terkonfigurasi = k.provider === "groq" ? set.groqConfigured : set.geminiConfigured;
+    var groq = PG.kontrolPenyedia({ provider: "groq", size: a.size, batasGroq: batasGroqIni() });
+    var pilihan = PG.kontrolPenyedia({ provider: k.provider, size: a.size, batasGroq: batasGroqIni() });
+    k.bisa = !!terkonfigurasi && !pilihan.terkunci;
     modal(
       "<h2>Persetujuan pengiriman dummy</h2>" +
-      "<p>Audio akan <strong>keluar dari server aplikasi</strong> ke penyedia berikut. Tidak ada pengiriman sebelum Anda mencentang pernyataan.</p>" +
+      "<p>Audio akan <strong>keluar dari Drive aplikasi</strong> ke penyedia berikut. Tidak ada pengiriman sebelum Anda mencentang pernyataan.</p>" +
       '<div class="ladang">' +
-      '<div class="isian"><label for="kirim-penyedia">Penyedia</label><select id="kirim-penyedia" data-ubah="kirim-penyedia">' +
-      opsiHtml([["gemini", "Gemini (utama, diarization bila tersedia)"], ["groq", "Groq Whisper (cadangan, tanpa label pembicara)"]], k.provider) + "</select></div>" +
+      '<div class="isian"><label for="kirim-penyedia">Penyedia</label><select id="kirim-penyedia" data-ubah="kirim-penyedia" aria-describedby="alasan-penyedia">' +
+      '<option value="gemini"' + (k.provider === "gemini" ? " selected" : "") + ">" +
+      (besar ? "Gemini — berkas utuh sampai " + esc(labelPlafonIni()) : "Gemini (utama)") + "</option>" +
+      '<option value="groq"' + (k.provider === "groq" ? " selected" : "") + (groq.terkunci ? " disabled" : "") + ">" +
+      (besar ? "Groq — hanya berkas kecil sampai 25 MB" : "Groq Whisper (cadangan, tanpa label pembicara)") + "</option>" +
+      "</select></div>" +
       '<div class="isian"><label>Model dari pengaturan Admin</label><input type="text" disabled value="' + esc(modelPenyedia(k.provider) || "(belum diatur)") + '"></div>' +
       "</div>" +
+      '<div id="alasan-penyedia" class="lembut kecil-teks" style="margin-top:.5rem">' +
+      esc(groq.terkunci ? groq.teks : besar
+        ? (k.provider === "gemini"
+          ? "Gemini — untuk berkas sampai " + labelPlafonIni() + ". Berkas dikirim utuh dari Drive aplikasi, lalu ditranskripsikan sebagai pekerjaan latar."
+          : "Groq — hanya berkas kecil sampai 25 MB.")
+        : "Backend saat ini maksimum 14 MB; berkas besar dan pekerjaan latar bertahap belum tersedia.") +
+      (teksPembicara(a, k.provider) ? " " + esc(teksPembicara(a, k.provider)) : "") +
+      (besar && k.provider === "gemini" && !groq.terkunci && set.groqConfigured
+        ? " Bila Gemini terganggu sebelum permintaan transkripsinya terbentuk, server dapat memakai Groq cadangan untuk berkas sekecil ini; penyedia yang sebenarnya tampil di halaman pekerjaan." : "") + "</div>" +
       '<table class="polos" style="margin-top:.8rem"><tbody>' +
-      "<tr><th>Berkas</th><td>" + esc(a.name) + " · " + esc(fmtUkuran(a.size)) + (a.duration ? " · " + esc(fmtDetik(a.duration)) : "") + "</td></tr>" +
+      "<tr><th>Berkas</th><td>" + esc(a.name) + " · " + esc(fmtUkuran(a.size)) + " (" + esc(PG.bytePersis(a.size)) + ")" + (a.duration ? " · " + esc(fmtDetik(a.duration)) : " · durasi tidak diketahui") + "</td></tr>" +
       "<tr><th>Perkara dummy</th><td>" + esc(k.kasus.nomorLengkap || "") + "</td></tr>" +
       "<tr><th>Kamus ikut</th><td>" + (k.kamus.length ? esc(k.kamus.join(", ")) : '<span class="lembut">Tidak ada istilah kamus.</span>') + "</td></tr>" +
-      "<tr><th>Kunci penyedia</th><td>" + (terkonfigurasi ? "Terkonfigurasi di server (tidak ditampilkan)" : '<strong>Belum terkonfigurasi</strong> — minta Admin mengisinya') + "</td></tr>" +
+      "<tr><th>Kunci penyedia</th><td>" + (terkonfigurasi ? "Terkonfigurasi di server (tidak ditampilkan)"
+        : "<strong>" + (k.provider === "groq" ? "Groq" : "Gemini") + " belum siap di Pengaturan, jadi pekerjaan belum dapat dibuat.</strong>") + "</td></tr>" +
       "</tbody></table>" +
-      '<div class="spuit" style="margin-top:1rem">Persetujuan dummy ini tidak berlaku untuk rekaman nyata. <code>allowRealData</code> tetap false di server.</div>' +
+      '<div class="spuit" style="margin-top:1rem">' +
+      (besar && k.provider === "gemini"
+        ? "Salinan sementara di Gemini diminta hapus sesudah pekerjaan selesai lewat penyedia mana pun (termasuk bila cadangan Groq yang menyelesaikan), gagal final, atau dibatalkan, dan keadaan penghapusannya dicatat di halaman pekerjaan; bila penghapusan gagal, salinan itu berlaku paling lama 48 jam menurut retensi penyedia. " +
+          "Gangguan sementara yang masih proses tidak menghapus salinan atau kemajuan tersimpan. Bila pekerjaan gagal final, kemajuan penyedia untuk percobaan itu dibersihkan, jadi menjalankan ulang mengunggah ulang berkas dari Drive aplikasi dan bisa memakai kuota atau biaya lagi. " +
+          "Permintaan transkripsi latar tersimpan di penyedia menurut masa simpan mereka. Berkas di Drive aplikasi tetap ada. "
+        : "Berkas di Drive aplikasi tetap ada. ") +
+      "Persetujuan ini hanya untuk berkas dummy yang ditampilkan dan tidak berlaku untuk rekaman nyata. " +
+      "Kunci tersedia bukan izin biaya: pemakaian API nyata memerlukan izin dan batas biaya terpisah.</div>" +
+      peringatanServerLama() +
+      (k.galat ? '<div class="kotak-galat" role="alert"><strong>Pekerjaan belum dibuat.</strong> ' + esc(k.galat) + "</div>" : "") +
       '<div class="centang"><input type="checkbox" id="setuju-dummy" data-ubah="setuju-dummy">' +
       '<label for="setuju-dummy">' + esc(PERNYATAAN_DUMMY) + "</label></div>" +
       '<div class="kaki"><button type="button" class="tombol" data-act="tutup-modal">Batal</button>' +
-      '<button type="button" class="tombol utama-t" id="tombol-kirim" data-act="kirim-transkripsi" disabled>Buat pekerjaan dan transkripsikan</button></div>');
+      '<button type="button" class="tombol utama-t" id="tombol-kirim" data-act="kirim-transkripsi" disabled>Buat pekerjaan transkripsi</button></div>');
   }
-  UBAH["kirim-penyedia"] = function (el) { S.kirim.provider = el.value; gambarModalPersetujuan(); };
+  UBAH["kirim-penyedia"] = function (el) { S.kirim.provider = el.value; S.kirim.galat = ""; gambarModalPersetujuan(); };
   UBAH["setuju-dummy"] = function (el) {
     var t = $("#tombol-kirim");
-    if (t) t.disabled = !el.checked;
+    if (t) t.disabled = !el.checked || !S.kirim.bisa;
   };
   AKSI["kirim-transkripsi"] = function (el) {
     var centang = $("#setuju-dummy");
     if (!centang || !centang.checked) { toast("Pernyataan dummy wajib dicentang.", true); return; }
     var k = S.kirim;
+    var kontrol = kontrolAudioIni(k.audio);
+    var penyedia = PG.kontrolPenyedia({ provider: k.provider, size: k.audio.size, batasGroq: batasGroqIni() });
+    if (kontrol.terkunci || penyedia.terkunci || !k.bisa) {
+      k.galat = kontrol.teks || penyedia.teks || "Penyedia belum siap di Pengaturan, jadi pekerjaan belum dapat dibuat.";
+      gambarModalPersetujuan(); return;
+    }
     el.disabled = true; sibuk("Membuat pekerjaan…");
     var data = {
       audioId: k.audio.id, provider: k.provider, model: modelPenyedia(k.provider) || "",
@@ -1918,24 +2350,108 @@
       var job = d.job || {};
       if (job.id) {
         API.isiCache("jobGet", { id: job.id }, { job: clone(job) });
+        toast("Pekerjaan transkripsi dibuat. Statusnya dapat dipantau di halaman pekerjaan ini.");
         location.hash = "#/audio/job/" + encodeURIComponent(job.id);
         jalankanJob(job.id);
       }
-    }).catch(function (e) { el.disabled = false; sibuk(""); galatToast(e); });
+    }).catch(function (e) { sibuk(""); k.galat = (e && e.message) || "Server belum menerima pekerjaan ini."; gambarModalPersetujuan(); });
   };
 
+  function namaPenyedia(p) { return p === "groq" ? "Groq" : p === "gemini" ? "Gemini" : (p || "penyedia"); }
+  /* Satu alasan paling menentukan: pola, ukuran plafon, lalu batas Groq. */
+  function kontrolJobIni(j) {
+    var a = audioDari((j || {}).audioId), kontrol = kontrolAudioIni(a);
+    if (kontrol.terkunci || !PG) return kontrol;
+    if (PG.kontrolPenyedia({ provider: j.provider, size: a.size, batasGroq: batasGroqIni() }).terkunci) {
+      return { terkunci: true, teks: "Tidak dapat dijalankan karena berkas ini di atas batas Groq 25 MB. Buat pekerjaan Gemini baru bila masih diperlukan." };
+    }
+    return kontrol;
+  }
+  function terapkanJob(id, d) {
+    if (d && d.jobs) perbaruiBoot({ jobs: d.jobs });
+    var j = d && (d.job || d);
+    if (j && j.id) API.isiCache("jobGet", { id: id }, { job: clone(j) });
+    if (S.rute.nama === "audio" && S.rute.param2 === id && j && j.id) {
+      if (S.kotor && S.draf.job && S.draf.job.id === id) {
+        /* Suntingan transkrip tidak ditimpa; hanya keadaan pekerjaan yang segar. */
+        S.draf.job.status = j.status; S.draf.job.progress = j.progress; S.draf.job.error = j.error;
+        S.draf.job.updated = j.updated; S.draf.job.actualProvider = j.actualProvider; S.draf.job.actualModel = j.actualModel;
+        S.draf.job.providerCleanup = j.providerCleanup; /* termasuk dikosongkan saat percobaan baru diklaim */
+      } else if (!S.kotor) S.draf.job = lengkapiJob(clone(j));
+      gambarJob();
+    }
+    return j;
+  }
+  /* v1.2: satu jobRun memajukan pekerjaan secara berbatas lalu mengembalikan
+     checkpoint; halaman memanggilnya lagi berkala sampai final. Satu
+     panggilan per pekerjaan pada satu waktu di tab ini, dan klaim server
+     menjaga tab/pekerja latar lain supaya tidak dobel. Galat jaringan tidak
+     menyatakan pekerjaan gagal: status dibaca ulang dulu; sesudah galat
+     jobRun beruntun melewati batas, halaman berhenti memajukan sendiri
+     tetapi tetap memeriksa status. */
+  /* Hitungan galat PER PEKERJAAN: kegagalan pekerjaan lain tidak boleh
+     mematikan polling layar ini, dan galat membaca status dihitung terpisah
+     dari galat memajukan pekerjaan. */
+  function galatJob(id) {
+    S.jobGalat = S.jobGalat || {};
+    if (!S.jobGalat[id]) S.jobGalat[id] = { run: 0, periksa: 0, perluPeriksa: false };
+    return S.jobGalat[id];
+  }
   function jalankanJob(id) {
-    sibuk("Transkripsi berjalan di penyedia…");
-    return API.panggil("jobRun", { id: id }).then(function (d) {
+    if (S.jobJalan && S.jobJalan.id === id) return S.jobJalan.janji;
+    if (S.jobJalan) { jadwalPolling(id); return Promise.resolve(null); } /* satu jobRun per tab; yang ini dicoba lagi berkala */
+    var j = (S.draf.job && S.draf.job.id === id ? S.draf.job : null) ||
+      arr(boot().jobs).filter(function (x) { return x.id === id; })[0] || {};
+    var kontrol = kontrolJobIni(j);
+    if (!polaDummy(nomorJob(j)) || kontrol.terkunci) {
+      toast(kontrol.teks || "Transkripsi AI " + kataDikunci() + " karena perkara ini di luar pola dummy.", true);
+      return Promise.resolve(null);
+    }
+    sibuk(serverAudioBesar() ? "Memajukan pekerjaan transkripsi…" : "Transkripsi berjalan di penyedia…");
+    var janji = API.panggil("jobRun", { id: id }).then(function (d) {
+      if (S.jobJalan && S.jobJalan.id === id) S.jobJalan = null;
+      var g = galatJob(id); g.run = 0; g.perluPeriksa = false;
+      if (S.galatStatusJob && S.galatStatusJob.id === id) S.galatStatusJob = null;
       sibuk("");
-      perbaruiBoot({ jobs: d.jobs });
-      if (d.job) API.isiCache("jobGet", { id: id }, { job: clone(d.job) });
-      if (S.rute.nama === "audio" && S.rute.param2 === id && !S.kotor) {
-        S.draf.job = lengkapiJob(clone(d.job || {}));
-        gambarJob();
-      }
+      terapkanJob(id, d);
+      jadwalPolling(id);
       return d;
-    }).catch(function (e) { sibuk(""); galatToast(e); });
+    }).catch(function (e) {
+      if (S.jobJalan && S.jobJalan.id === id) S.jobJalan = null;
+      sibuk("");
+      var g = galatJob(id); g.run++; g.perluPeriksa = true;
+      S.galatStatusJob = { id: id, teks: (e && e.message) || "Hubungan terputus.", berhenti: false };
+      if (S.rute.nama === "audio" && S.rute.param2 === id && !S.kotor) gambarJob();
+      /* Selalu jadwalkan pembacaan status: melewati batas galat jobRun pun
+         halaman tetap memeriksa (pemicu server yang memajukan), tidak
+         berhenti diam-diam. */
+      jadwalPolling(id);
+      return null;
+    });
+    S.jobJalan = { id: id, janji: janji };
+    return janji;
+  }
+  /* Galat jobGet TIDAK mematikan polling: dicoba lagi berkala sampai 10
+     kegagalan berturut untuk pekerjaan ini, lalu berhenti terus terang di
+     panel dan tombol Periksa status sekarang memulai lagi dari nol. */
+  function periksaJob(id) {
+    if (S.memeriksaJob) { if (S.memeriksaJob !== id) jadwalPolling(id); return Promise.resolve(null); }
+    S.memeriksaJob = id;
+    return API.panggil("jobGet", { id: id }).then(function (d) {
+      if (S.memeriksaJob === id) S.memeriksaJob = null;
+      var g = galatJob(id); g.periksa = 0; g.perluPeriksa = false;
+      if (S.galatStatusJob && S.galatStatusJob.id === id) S.galatStatusJob = null; /* status barusan terbaca */
+      terapkanJob(id, d);
+      jadwalPolling(id);
+      return d;
+    }).catch(function (e) {
+      if (S.memeriksaJob === id) S.memeriksaJob = null;
+      var g = galatJob(id); g.periksa++; g.perluPeriksa = true;
+      S.galatStatusJob = { id: id, teks: (e && e.message) || "Hubungan terputus.", berhenti: g.periksa >= 10 };
+      if (S.rute.nama === "audio" && S.rute.param2 === id && !S.kotor) gambarJob();
+      if (g.periksa < 10) jadwalPolling(id);
+      return null;
+    });
   }
   function lengkapiJob(j) {
     j = j || {};
@@ -1968,21 +2484,136 @@
       jadwalPolling(id);
     }, "Memuat pekerjaan transkripsi…", { paksa: paksa, kembali: "#/audio" });
   }
-  /* Polling ringan hanya selagi pekerjaan berjalan dan tab terlihat. */
+  /* Selama antre/proses: v1.2 halaman memajukan pekerjaan tiap 6 detik
+     selagi tab terlihat (pekerja latar server juga memajukannya); backend
+     lama hanya memeriksa status. Status final menghentikan semuanya. */
   function jadwalPolling(id) {
+    if (!S.draf.job || S.draf.job.id !== id) return; /* jangan sentuh timer layar lain */
     hentikanPolling();
     if (!jobBerjalan(S.draf.job)) return;
     var seq = S.seq;
     pollTimer = setTimeout(function () {
       if (seq !== S.seq) return;
-      if (document.hidden) { jadwalPolling(id); return; }
-      API.panggil("jobGet", { id: id }).then(function (d) {
-        if (seq !== S.seq || S.kotor) return;
-        S.draf.job = lengkapiJob(clone(d.job || d));
-        gambarJob();
-        jadwalPolling(id);
-      }).catch(function () { if (seq === S.seq) jadwalPolling(id); });
+      /* Suntingan belum disimpan/tab tersembunyi/panggilan berjalan:
+         tunda lokal saja, jangan matikan polling — sesudah disimpan atau
+         tab terlihat lagi ia hidup sendiri. */
+      if (S.kotor || document.hidden || S.jobJalan || S.memeriksaJob) { jadwalPolling(id); return; }
+      var g = galatJob(id);
+      if (g.perluPeriksa || g.run > 3 || !serverAudioBesar() || kontrolJobIni(S.draf.job).terkunci) periksaJob(id);
+      else jalankanJob(id);
     }, 6000);
+  }
+
+  /* providerCleanup kontrak v1.2.0: hanya keadaan penghapusan salinan
+     Gemini {geminiFile,httpCode,at}, tanpa nama/URI berkas. Ia hanya ada
+     sesudah checkpoint Gemini ditutup (Groq langsung tanpa Gemini tidak
+     memilikinya) dan dikosongkan saat percobaan baru diklaim.
+     gagal_dihapus TIDAK mengubah status pekerjaan: transkrip selesai dan
+     segmennya tetap utuh, salinan kedaluwarsa menurut retensi Files
+     penyedia (48 jam). Keadaan yang tidak dikenal tidak diterjemahkan
+     jadi klaim terhapus. */
+  function catatanPembersihanGemini(j) {
+    var c = j && j.providerCleanup;
+    if (!c || typeof c !== "object") return "";
+    var kode = Number(c.httpCode);
+    var rincian = [];
+    if (isFinite(kode) && kode > 0) rincian.push("HTTP " + Math.floor(kode));
+    if (c.at && !isNaN(new Date(c.at))) rincian.push("dicatat " + fmtWaktu(c.at));
+    var akhir = rincian.length ? " (" + rincian.join(" · ") + ")" : "";
+    if (c.geminiFile === "terhapus") {
+      return "Salinan sementara di Gemini terhapus" + akhir + ". Berkas di Drive aplikasi tetap ada.";
+    }
+    if (c.geminiFile === "tidak_ada_berkas") {
+      return "Tidak ada berkas Gemini yang perlu dihapus untuk percobaan ini" + akhir +
+        "; pengiriman yang belum menjadi berkas di penyedia hanya dibuang kemajuan tersimpannya. Berkas di Drive aplikasi tetap ada.";
+    }
+    if (c.geminiFile === "gagal_dihapus") {
+      return "Penghapusan salinan sementara di Gemini sudah diminta satu kali, tetapi belum berhasil" + akhir + ". " +
+        (j.status === "selesai"
+          ? "Ini bukan kegagalan transkrip: hasil dan segmennya tetap utuh. "
+          : "Catatan penghapusan ini tidak mengubah status pekerjaan di atas. ") +
+        "Salinan itu kedaluwarsa paling lama 48 jam menurut retensi penyedia. Berkas di Drive aplikasi tetap ada.";
+    }
+    return "Keadaan penghapusan salinan Gemini yang dicatat server belum dapat ditampilkan, jadi tidak dianggap terkonfirmasi" + akhir +
+      ". Salinan penyedia kedaluwarsa paling lama 48 jam menurut retensi mereka. Berkas di Drive aplikasi tetap ada.";
+  }
+
+  /* Panel status menetap: tahap, byte yang benar-benar dilaporkan, kabar
+     terakhir, galat, dan tindakan yang memang ada pada versi server ini. */
+  function panelPekerjaan(j, a, kontrol) {
+    var besar = serverAudioBesar(), luar = !polaDummy(nomorJob(j));
+    var tahap = PG ? PG.tahapPekerjaan(j) : { kunci: "lain", judul: "Status pekerjaan", final: false };
+    var pr = j.progress || {}, kabar = pr.updatedAt || j.updated || j.created || "";
+    var penyedia = namaPenyedia(j.actualProvider || j.provider);
+    var persen = tahap.byte && PG ? PG.persenByte(pr.bytesDone, pr.bytesTotal) : null;
+    var teksTahap = "";
+    if (!besar) {
+      teksTahap = j.status === "gagal" ? (j.error || "Server belum memberikan sebab yang dapat ditampilkan. Muat ulang pekerjaan ini sebelum menjalankannya lagi.") +
+          " Berkas di Drive aplikasi tetap ada. Hasil transkripsi belum dinyatakan tersimpan."
+        : j.status === "selesai" ? "Periksa dan koreksi hasilnya sebelum dipakai dalam berita acara; hasil AI adalah draf."
+        : jobBerjalan(j) ? "Biarkan halaman ini terbuka sampai statusnya selesai atau gagal. Kelanjutan di latar sesudah tab ditutup belum dijanjikan pada versi ini."
+        : "";
+    } else if (tahap.kunci === "antre") {
+      teksTahap = "Pekerjaan sudah diterima server dan belum dikirim ke " + penyedia + ".";
+    } else if (tahap.kunci === "unggah_gemini") {
+      teksTahap = persen === null ? "Kemajuan byte belum dilaporkan server."
+        : fmtUkuran(pr.bytesDone) + " dari " + fmtUkuran(pr.bytesTotal) + " · " + persen + "% dari tahap pengiriman ini, bukan seluruh pekerjaan.";
+      teksTahap += " Rekaman tidak dipotong menurut durasi; pengiriman dapat berjalan per potongan teknis.";
+    } else if (tahap.kunci === "menunggu_gemini" || tahap.kunci === "transkripsi_groq") {
+      teksTahap = "Berkas sudah diterima untuk diproses. Tahap ini tidak melaporkan persentase; halaman ini memeriksa dan memajukan status secara berkala.";
+    } else if (tahap.kunci === "selesai") {
+      /* Selesai lewat penyedia mana pun: catatan penghapusan tampil bila
+         ada (termasuk cadangan Groq); Groq langsung tanpa Gemini memang
+         tidak memilikinya. Pekerjaan Gemini tanpa catatan tidak diklaim
+         terhapus. */
+      teksTahap = "Periksa dan koreksi hasilnya sebelum dipakai dalam berita acara; hasil AI adalah draf." +
+        (!j.providerCleanup && j.provider === "gemini"
+          ? " Penghapusan salinan sementara di Gemini belum terkonfirmasi untuk pekerjaan ini karena keadaannya tidak tercatat; salinan itu berlaku paling lama 48 jam menurut retensi penyedia. Berkas di Drive aplikasi tetap ada." : "");
+    } else if (tahap.kunci === "gagal") {
+      teksTahap = (j.error || "Server belum memberikan sebab yang dapat ditampilkan. Muat ulang pekerjaan ini sebelum menjalankannya lagi.") +
+        " Berkas di Drive aplikasi tetap ada. Hasil transkripsi belum dinyatakan tersimpan. " +
+        (j.provider === "gemini"
+          ? "Kemajuan berkas dan permintaan Gemini untuk percobaan yang gagal final ini sudah dibersihkan, jadi Jalankan ulang mengunggah ulang berkas dari Drive aplikasi dan bisa memakai kuota atau biaya lagi — bukan melanjutkan kemajuan lama."
+          : "Jalankan ulang mengirim ulang berkas dari Drive aplikasi dan bisa memakai kuota atau biaya lagi — bukan melanjutkan kemajuan lama.");
+    } else if (tahap.kunci === "dibatalkan") {
+      teksTahap = "Berkas di Drive aplikasi tetap ada. Hasil transkripsi dari pekerjaan ini tidak dipakai." +
+        (!j.providerCleanup && j.provider === "gemini"
+          ? " Keadaan penghapusan salinan Gemini tidak tercatat untuk pekerjaan ini, jadi tidak dianggap terkonfirmasi; salinan penyedia kedaluwarsa paling lama 48 jam menurut retensi mereka." : "");
+    } else {
+      teksTahap = "Pekerjaan sedang diproses. Tahap rinci belum dapat ditampilkan; status terakhir dari server tetap ditampilkan di atas.";
+    }
+    var lama = kabar && jobBerjalan(j) && Date.now() - new Date(kabar).getTime() > 15 * 60 * 1000;
+    return '<section class="kartu" style="padding:.8rem 1.1rem"><div class="aksi">' + lencanaStatus(j.status) + lencanaLuarPola(nomorJob(j)) +
+      '<strong>' + esc(besar || tahap.final ? tahap.judul : "Status pekerjaan") + "</strong>" +
+      (kontrol.terkunci ? '<span class="lembut kecil-teks" id="alasan-job">' + esc(kontrol.teks) + "</span>" : "") + "</div>" +
+      '<p class="lembut kecil-teks" style="margin:.5rem 0 0">' + esc(penyedia) + (j.actualModel || j.model ? " · " + esc(j.actualModel || j.model) : "") +
+      " · " + esc(a.name || "Audio") + (a.size ? " · " + esc(fmtUkuran(a.size)) : "") +
+      (kabar ? " · Kabar terakhir " + esc(fmtWaktu(kabar)) : "") + "</p>" +
+      (jobBerjalan(j) && besar ? bilahKemajuan(persen, "Kemajuan " + tahap.judul) : "") +
+      (teksTahap ? '<p style="margin:.5rem 0 0">' + esc(teksTahap) + "</p>" : "") +
+      (besar && catatanPembersihanGemini(j)
+        ? '<p class="lembut kecil-teks" style="margin:.5rem 0 0">' + esc(catatanPembersihanGemini(j)) + "</p>" : "") +
+      (besar && jobBerjalan(j) && j.error ? '<div class="kotak-galat" role="alert" style="margin-top:.6rem"><strong>Gangguan sementara.</strong> ' + esc(j.error) +
+        " Pekerjaan masih berjalan; salinan dan kemajuan tersimpan di penyedia tidak dibersihkan karena gangguan sementara ini.</div>" : "") +
+      (lama ? '<p class="lembut" style="margin:.5rem 0 0">Belum ada kabar baru sejak ' + esc(fmtWaktu(kabar)) +
+        ". Pekerjaan belum dinyatakan gagal; periksa status lagi, dan laporkan pekerjaan ini bila kabarnya tetap tidak berubah.</p>" : "") +
+      (besar && jobBerjalan(j) && !luar
+        ? '<p class="lembut kecil-teks" style="margin:.5rem 0 0">Pekerjaan sudah diterima server dan berjalan di latar. Tab ini boleh ditutup; buka kembali pekerjaan ini untuk melihat status terakhirnya.</p>'
+        : besar && jobBerjalan(j) && luar
+          ? '<p class="lembut kecil-teks" style="margin:.5rem 0 0">Pekerjaan data di luar pola dummy tidak diteruskan aplikasi; status di atas adalah kabar terakhir server.</p>' : "") +
+      (S.galatStatusJob && S.galatStatusJob.id === j.id
+        ? '<div class="kotak-galat" role="alert" style="margin-top:.6rem">Status terbaru belum dapat dibaca (' + esc(S.galatStatusJob.teks) +
+          "). Yang ditampilkan adalah kabar terakhir yang berhasil diterima" + (kabar ? ", " + esc(fmtWaktu(kabar)) : "") + ". " +
+          (S.galatStatusJob.berhenti
+            ? "Pemeriksaan otomatis berhenti sesudah 10 kegagalan berturut; tekan Periksa status sekarang untuk mencoba lagi. Pekerjaan di server tidak dinyatakan gagal."
+            : "Halaman ini akan memeriksa status lagi secara otomatis.") + "</div>" : "") +
+      '<div class="aksi" style="margin-top:.7rem">' +
+      (jobBerjalan(j) ? '<button type="button" class="tombol" data-act="periksa-job"' + (S.memeriksaJob === j.id ? " disabled" : "") + ">" +
+        (S.memeriksaJob === j.id ? "Memeriksa status…" : "Periksa status sekarang") + "</button>" : "") +
+      (besar && jobBerjalan(j) ? '<button type="button" class="tombol bahaya" data-act="batalkan-job">Batalkan pekerjaan</button>' : "") +
+      "</div>" +
+      (j.consent ? '<p class="lembut kecil-teks" style="margin:.5rem 0 0">Persetujuan dummy tercatat ' + esc(fmtWaktu(j.consent.at)) + ".</p>" : "") +
+      "</section>";
   }
 
   function labelPembicara(j) {
@@ -1999,6 +2630,8 @@
     if (!j) return;
     S.gambarUlang = gambarJob;
     var a = audioDari(j.audioId);
+    var luar = !polaDummy(nomorJob(j));
+    var kontrol = kontrolJobIni(j);
     var label = labelPembicara(j);
     var tanpaLabel = label.length <= 1 && !label[0];
     isiLayar(
@@ -2006,26 +2639,35 @@
         (j.actualProvider || j.provider || "") + (j.actualModel || j.model ? " · " + (j.actualModel || j.model) : "") +
         " · percobaan " + (Array.isArray(j.attempts) ? j.attempts.length : (j.attempts || 0)) + (j.usage ? " · pemakaian " + (typeof j.usage === "object" ? JSON.stringify(j.usage) : j.usage) : ""),
         '<a class="tombol" href="#/audio">Daftar audio</a>' +
-        (jobBerjalan(j) || jobGagal(j) ? '<button type="button" class="tombol" data-act="jalankan-job">Jalankan sekarang</button>' : "") +
-        '<button type="button" class="tombol utama-t" data-act="simpan-transkrip">Simpan transkrip</button>') +
-      '<section class="kartu" style="padding:.8rem 1.1rem"><div class="aksi">' + lencanaStatus(j.status) +
-      (j.error ? '<span class="lembut">' + esc(j.error) + "</span>" : "") +
-      (jobBerjalan(j) ? '<span class="lembut kecil-teks">Layar ini memeriksa status tiap 6 detik selagi tab terlihat. Transkripsi penyedia tetap pekerjaan jaringan dan dapat memakan waktu.</span>' : "") +
-      "</div>" +
-      (j.consent ? '<p class="lembut kecil-teks" style="margin:.5rem 0 0">Persetujuan dummy tercatat ' + esc(fmtWaktu(j.consent.at)) + ".</p>" : "") +
-      "</section>" +
+        (jobBerjalan(j) || jobGagal(j)
+          ? '<button type="button" class="tombol" data-act="jalankan-job"' +
+            (kontrol.terkunci ? ' disabled aria-describedby="alasan-job"' : S.jobJalan && S.jobJalan.id === j.id ? " disabled" : "") + ">" +
+            (jobGagal(j) ? "Jalankan ulang" : "Jalankan sekarang") + "</button>" : "") +
+        '<button type="button" class="tombol utama-t" data-act="simpan-transkrip"' + (luar ? ' disabled aria-describedby="alasan-job"' : "") + '>Simpan transkrip</button>') +
+      (luar ? penjelasanAudioLuarPola() : "") +
+      panelPekerjaan(j, a, kontrol) +
 
       '<section class="kartu"><h2>Audio</h2>' +
       (S.audioUrl[j.audioId]
         ? '<audio id="pemutar" controls preload="metadata" src="' + esc(S.audioUrl[j.audioId]) + '"></audio><p class="lembut kecil-teks">Klik waktu segmen atau tombol Dengar untuk melompat ke detik terkait.</p>'
-        : '<p class="lembut">Isi audio tidak di-cache persisten. Muat sekali untuk tab ini bila ingin mendengar sambil mengoreksi.</p>' +
-          '<button type="button" class="tombol" data-act="muat-audio" data-id="' + esc(j.audioId) + '">Muat audio untuk diputar</button>') +
+        : '<p class="lembut">Isi audio tidak di-cache persisten. Muat sekali untuk tab ini bila ingin mendengar sambil mengoreksi.' +
+          (serverAudioBesar() && Number(a.size) > 8 * 1024 * 1024 ? " Audio besar diambil per potongan 2 MB, jadi dapat memakan waktu dan memori tab." : "") + "</p>" +
+          (S.audioMuat && S.audioMuat.id === j.audioId
+            ? (S.audioMuat.galat ? '<div class="kotak-galat" role="alert"><strong>Audio belum termuat.</strong> ' + esc(S.audioMuat.galat) + "</div>"
+              : bilahKemajuan(S.audioMuat.persen, "Kemajuan memuat audio") + '<p class="lembut kecil-teks">' + esc(S.audioMuat.teks) + "</p>") : "") +
+          '<button type="button" class="tombol" data-act="muat-audio" data-id="' + esc(j.audioId) + '"' +
+          (S.audioMuat && S.audioMuat.id === j.audioId && !S.audioMuat.galat ? " disabled" : "") + '>Muat audio untuk diputar</button>') +
       "</section>" +
 
+      (luar ? "<fieldset disabled>" : "") +
       '<section class="kartu"><h2>Pemetaan pembicara (manual)</h2>' +
       (tanpaLabel && j.segments.length
-        ? '<div class="kotak-abu"><strong>Tanpa diarization.</strong> Penyedia tidak memberi label pembicara; petakan berdasarkan waktu dan isi, atau isi label per segmen di bawah. Aplikasi tidak menebak nama atau jabatan.</div>'
-        : '<p class="lembut">Label mesin bukan identitas. Dengarkan cuplikan, lalu petakan tiap label ke peran atau nama. Banyak label boleh menunjuk peran yang sama.</p>') +
+        ? '<div class="kotak-abu">' + (serverAudioBesar() && PG.jalurPembicara(a.duration) === "tanpa"
+            ? "<strong>Tanpa label pembicara.</strong> Rekaman ini lebih dari 15 menit, jadi segmen hanya mempunyai penanda waktu. Pilih pembicara untuk setiap segmen sebelum hasilnya dipakai."
+            : "<strong>Tanpa label pembicara.</strong> Label pembicara tidak kembali dari penyedia. Transkrip tetap dapat dipakai sebagai draf; pilih pembicara untuk setiap segmen secara manual. Aplikasi tidak menebak nama atau jabatan.") + "</div>"
+        : '<p class="lembut">Label pembicara dari AI belum tentu benar dan bukan identitas. Dengarkan cuplikan, petakan setiap label ke orang atau peran yang tepat, dan koreksi segmen yang keliru. Banyak label boleh menunjuk peran yang sama.</p>') +
+      (j.segments.filter(function (x) { return !teks(x.speaker).trim(); }).length
+        ? '<p class="lembut kecil-teks">' + j.segments.filter(function (x) { return !teks(x.speaker).trim(); }).length + " segmen belum mempunyai pembicara.</p>" : "") +
       (label.filter(Boolean).length
         ? '<div class="ladang">' + label.filter(Boolean).map(function (l, i) {
             return '<div class="isian"><label for="peta-' + i + '">' + esc(l) + '</label>' +
@@ -2045,7 +2687,8 @@
           '<div class="waktu"><div class="centang" style="padding:0"><input type="checkbox" data-pilih="' + esc(s.id || i) + '"' +
           (S.terpilih[s.id || i] ? " checked" : "") + ' aria-label="Pilih segmen ' + (i + 1) + '"></div>' +
           '<button type="button" class="tombol kecil" data-act="putar-pada" data-audio="' + esc(j.audioId) + '" data-detik="' + esc(s.start || 0) + '">▶ ' + esc(fmtDetik(s.start)) + "</button>" +
-          '<div class="lembut kecil-teks">s.d. ' + esc(fmtDetik(s.end)) + "</div></div>" +
+          '<div class="lembut kecil-teks">s.d. ' + esc(fmtDetik(s.end)) + "</div>" +
+          (teks(s.speaker).trim() ? "" : '<div class="lembut kecil-teks"><strong>Pembicara belum dipilih</strong></div>') + "</div>" +
           '<div class="isi-seg"><div class="ladang">' +
           isian("Label pembicara", "job", x + ".speaker") +
           '<div class="isian"><label>Terpetakan sebagai</label><input type="text" disabled value="' + esc(j.mapping[s.speaker] || "—") + '"></div>' +
@@ -2063,10 +2706,11 @@
       '<div class="isian"><label>&nbsp;</label><div class="aksi"><button type="button" class="tombol utama-t" data-act="sesi-dari-segmen">Buat sesi dari segmen</button>' +
       tombolTambah("Sesi manual", "job", "sessions", "sesi") + "</div></div></div>" +
       (j.sessions.length ? '<div style="margin-top:1rem">' + gambarSesi("job", "sessions", j.sessions, { audioId: j.audioId, daftarPenanya: "dl-peran" }) + "</div>" : "") +
-      "</section>" +
+      "</section>" + (luar ? "</fieldset>" : "") +
 
       panelTerapkan(j) +
 
+      (luar ? "<fieldset disabled>" : "") +
       '<section class="kartu"><h2>Impor teks transkrip</h2>' +
       '<p class="lembut">Tempel teks atau pilih berkas .txt. Bentuk yang dikenali: <code>[01:23] Pembicara 1: teks</code>, <code>Pembicara 1: teks</code>, atau paragraf polos. ' +
       "Impor tanpa penanda waktu tidak dapat klik-lompat detik secara jujur. DOCX belum didukung di frontend ini (lihat menu Audio).</p>" +
@@ -2076,7 +2720,7 @@
       '<div class="isian"><label>&nbsp;</label><div class="aksi">' +
       '<button type="button" class="tombol" data-act="impor-transkrip" data-mode="tambah">Tambahkan sebagai segmen</button>' +
       '<button type="button" class="tombol bahaya" data-act="impor-transkrip" data-mode="ganti">Ganti segmen…</button>' +
-      "</div></div></div></section>" +
+      "</div></div></div></section>" + (luar ? "</fieldset>" : "") +
 
       '<section class="kartu"><h2>Perapian AI</h2>' +
       '<div class="kotak-abu"><strong>Nonaktif dengan sengaja.</strong> Penyedia dan model perapian belum diputuskan, jadi tidak ada tombol yang mengirim teks ke mana pun. ' +
@@ -2098,34 +2742,106 @@
     if (el.dataset && el.dataset.peta !== undefined) rerender();
   });
 
-  AKSI["jalankan-job"] = function (el) { el.disabled = true; jalankanJob(S.draf.job.id).then(function () { jadwalPolling(S.draf.job.id); }); };
+  AKSI["jalankan-job"] = function (el) {
+    var j = S.draf.job;
+    if (jobGagal(j) && !confirm("Jalankan ulang transkripsi " + (audioDari(j.audioId).name || "audio ini") + " ke " + namaPenyedia(j.provider) +
+        "? Berkas dummy yang sama akan dikirim lagi dan dapat memakai kuota atau biaya penyedia lagi." +
+        (serverAudioBesar()
+          ? " Pekerjaan yang gagal final sudah dibersihkan kemajuan penyedianya, jadi berkas diunggah ulang dari Drive aplikasi — percobaan ini tidak melanjutkan kemajuan lama."
+          : ""))) return;
+    el.disabled = true; var g = galatJob(j.id); g.run = 0; g.perluPeriksa = false;
+    jalankanJob(j.id);
+  };
+  AKSI["periksa-job"] = function (el) {
+    el.disabled = true; galatJob(S.draf.job.id).periksa = 0; /* manual = mulai lagi */
+    periksaJob(S.draf.job.id);
+  };
+  AKSI["batalkan-job"] = function (el) {
+    var j = S.draf.job;
+    if (!serverAudioBesar() || !jobBerjalan(j)) return;
+    if (!confirm(j.status === "antre"
+      ? "Batalkan pekerjaan ini? Berkas di Drive aplikasi tetap ada, dan transkripsi tidak akan dijalankan dari pekerjaan ini. Bila sudah ada salinan sementara di Gemini, penghapusannya diminta dan keadaannya dicatat di halaman pekerjaan."
+      : "Minta pembatalan pekerjaan ini? Permintaan Gemini yang belum selesai diminta batal dan salinan sementaranya diminta hapus; keadaan penghapusannya dicatat di halaman pekerjaan. Berkas di Drive aplikasi tetap ada. Panggilan penyedia yang sedang berjalan mungkin sudah diterima atau diproses, jadi pembatalan di aplikasi belum tentu menghentikan pemrosesan atau biaya penyedia.")) return;
+    el.disabled = true; hentikanPolling(); sibuk("Membatalkan pekerjaan…");
+    API.panggil("jobCancel", { id: j.id }).then(function (d) {
+      sibuk(""); S.galatStatusJob = null; terapkanJob(j.id, d);
+    }).catch(function (e) {
+      sibuk("");
+      S.galatStatusJob = { id: j.id, teks: "Pembatalan belum terbukti: " + ((e && e.message) || "hubungan terputus."), berhenti: false };
+      galatJob(j.id).perluPeriksa = true; /* baca status dulu, jangan majukan yang baru diminta batal */
+      gambarJob(); jadwalPolling(j.id);
+    });
+  };
   AKSI["simpan-transkrip"] = function (el) {
     var j = S.draf.job;
+    if (!polaDummy(nomorJob(j))) { toast("Transkrip data di luar pola dummy hanya dapat dilihat; penyimpanan " + kataDikunci() + ".", true); return; }
     el.disabled = true; sibuk("Menyimpan transkrip…");
     API.panggil("transcriptSave", { jobId: j.id, mapping: j.mapping, segments: j.segments, sessions: j.sessions })
       .then(function (d) {
         sibuk("");
         perbaruiBoot({ jobs: d.jobs });
         if (d.job) { S.draf.job = lengkapiJob(clone(d.job)); API.isiCache("jobGet", { id: j.id }, { job: clone(d.job) }); }
-        tandaiKotor(false); toast("Transkrip, pemetaan, dan sesi tersimpan."); rerender();
+        tandaiKotor(false); toast("Transkrip, pemetaan, dan sesi tersimpan."); rerender(); jadwalPolling(j.id);
       }).catch(function (e) { el.disabled = false; sibuk(""); galatToast(e); });
   };
 
+  function byteDariBase64(b64) {
+    var biner = atob(b64 || ""), byte = new Uint8Array(biner.length);
+    for (var i = 0; i < biner.length; i++) byte[i] = biner.charCodeAt(i);
+    return byte;
+  }
+  /* v1.2 audio >8 MB wajib per potongan (maks 2 MB, ikuti nextOffset);
+     potongan dirangkai sebagai bagian Blob, bukan satu string base64 raksasa.
+     Backend lama dan audio kecil tetap satu panggilan seperti semula. */
   function muatAudio(id) {
     if (S.audioUrl[id]) return Promise.resolve(S.audioUrl[id]);
+    if (S.audioMuat && S.audioMuat.id === id && !S.audioMuat.galat && S.audioMuat.janji) return S.audioMuat.janji;
+    var a = audioDari(id), perPotongan = serverAudioBesar() && !(Number(a.size) > 0 && Number(a.size) <= 8 * 1024 * 1024);
     sibuk("Memuat audio…");
-    return API.panggil("audioData", { id: id }).then(function (d) {
-      sibuk("");
-      var biner = atob(d.base64 || "");
-      var byte = new Uint8Array(biner.length);
-      for (var i = 0; i < biner.length; i++) byte[i] = biner.charCodeAt(i);
-      S.audioUrl[id] = URL.createObjectURL(new Blob([byte], { type: d.mime || "audio/mpeg" }));
+    S.audioMuat = { id: id, persen: perPotongan ? 0 : null, teks: "Memuat audio dari Drive aplikasi…", galat: "" };
+    if (S.rute.nama === "audio" && S.draf.job) gambarJob();
+    var janji;
+    if (!perPotongan) {
+      janji = API.panggil("audioData", { id: id }).then(function (d) {
+        return { mime: d.mime, bagian: [byteDariBase64(d.base64)] };
+      });
+    } else {
+      var bagian = [], mime = "";
+      var ambil = function (offset) {
+        return API.panggil("audioData", { id: id, offset: offset, length: PG.UKURAN_POTONGAN_BYTE }).then(function (d) {
+          if (Number(d.offset) !== offset || !(Number(d.length) > 0)) throw new Error("Potongan audio dari server tidak cocok dengan yang diminta.");
+          mime = d.mime || mime;
+          var byte = byteDariBase64(d.base64);
+          if (byte.length !== Number(d.length)) throw new Error("Potongan audio dari server tidak lengkap.");
+          bagian.push(byte);
+          var selesai = offset + byte.length;
+          S.audioMuat = { id: id, janji: janji, persen: PG.persenByte(selesai, d.size), galat: "",
+            teks: "Memuat audio · " + fmtUkuran(selesai) + " dari " + fmtUkuran(d.size) +
+              (PG.persenByte(selesai, d.size) === null ? "" : " · " + PG.persenByte(selesai, d.size) + "%") };
+          if (S.rute.nama === "audio" && S.draf.job && !S.kotor) gambarJob();
+          if (d.nextOffset === null || d.nextOffset === undefined) return { mime: mime, bagian: bagian };
+          if (!(Number(d.nextOffset) > offset)) throw new Error("Urutan potongan audio dari server tidak maju.");
+          return ambil(Number(d.nextOffset));
+        });
+      };
+      janji = ambil(0);
+    }
+    janji = janji.then(function (h) {
+      sibuk(""); S.audioMuat = null;
+      S.audioUrl[id] = URL.createObjectURL(new Blob(h.bagian, { type: h.mime || "audio/mpeg" }));
       return S.audioUrl[id];
-    }).catch(function (e) { sibuk(""); throw e; });
+    }).catch(function (e) {
+      sibuk("");
+      S.audioMuat = { id: id, galat: ((e && e.message) || "Hubungan terputus.") + " Berkas di Drive aplikasi tetap ada; coba muat lagi." };
+      if (S.rute.nama === "audio" && S.draf.job && !S.kotor) gambarJob();
+      throw e;
+    });
+    if (S.audioMuat) S.audioMuat.janji = janji;
+    return janji;
   }
   AKSI["muat-audio"] = function (el) {
     el.disabled = true;
-    muatAudio(el.dataset.id).then(function () { rerender(); }).catch(function (e) { el.disabled = false; galatToast(e); });
+    muatAudio(el.dataset.id).then(function () { rerender(); }).catch(function () { rerender(); /* galat menetap di panel audio */ });
   };
   AKSI["putar-pada"] = function (el) {
     var detik = Number(el.dataset.detik) || 0;
@@ -2197,6 +2913,7 @@
       .catch(galatToast);
   };
   AKSI["impor-transkrip"] = function (el) {
+    if (!polaDummy(nomorJob(S.draf.job))) { toast("Impor transkrip baru " + kataDikunci() + " karena perkara ini di luar pola dummy.", true); return; }
     var seg = uraiTranskrip(($("#impor-teks") || {}).value || "");
     if (!seg.length) { toast("Tidak ada teks yang dapat diurai.", true); return; }
     if (el.dataset.mode === "ganti") {
@@ -2211,11 +2928,16 @@
 
   /* ---- Terapkan sesi ke dokumen S11/S12 ---- */
   function panelTerapkan(j) {
-    var dok = arr(boot().documents).filter(function (d) { return d.preset === "S11" || d.preset === "S12"; });
+    /* Hanya perkara pekerjaan ini sendiri (QA D-4): sesi tidak boleh
+       mendarat di dokumen perkara lain karena salah pilih. */
+    var kasusId = kasusJobId(j);
+    var dok = arr(boot().documents).filter(function (d) {
+      return !!kasusId && d.caseId === kasusId && (d.preset === "S11" || d.preset === "S12");
+    });
     var t = S.terapkan;
     var orang = t.dok ? orangSnapshot(t.dok) : [];
     return '<section class="kartu"><h2>Terapkan sesi ke dokumen</h2>' +
-      '<p class="lembut">Sesi di atas disalin ke orang diperiksa pada dokumen S11/S12 terpilih. Transkrip mentah tetap tersimpan terpisah di pekerjaan ini.</p>' +
+      '<p class="lembut">Sesi di atas disalin ke orang diperiksa pada dokumen S11/S12 terpilih dari perkara pekerjaan ini saja. Transkrip mentah tetap tersimpan terpisah di pekerjaan ini.</p>' +
       (dok.length
         ? '<div class="ladang">' +
           '<div class="isian"><label for="terapkan-dok">Dokumen S11/S12</label><select id="terapkan-dok" data-ubah="terapkan-dok">' +
@@ -2227,10 +2949,10 @@
           '<div class="isian"><label for="terapkan-mode">Cara menerapkan</label><select id="terapkan-mode" data-ubah="terapkan-mode">' +
           opsiHtml([["tambah", "Tambahkan sesi"], ["ganti", "Ganti sesi orang ini"]], t.mode || "tambah") + "</select></div>" +
           '<div class="isian"><label>&nbsp;</label><div class="aksi"><button type="button" class="tombol utama-t" data-act="terapkan-sesi"' +
-          (t.dok && t.personId && j.sessions.length ? "" : " disabled") + ">Terapkan " + j.sessions.length + " sesi</button></div></div></div>" +
+          (t.dok && t.dok.caseId === kasusId && t.personId && j.sessions.length ? "" : " disabled") + ">Terapkan " + j.sessions.length + " sesi</button></div></div></div>" +
           (t.dok && (t.dok.status === "final" || t.dok.status === "dibatalkan")
             ? '<div class="kotak-galat" style="margin-top:.8rem">Dokumen terpilih ' + esc(t.dok.status) + "; buat revisi dulu sebelum menerapkan sesi.</div>" : "")
-        : '<p class="lembut">Belum ada dokumen S11/S12. Buat dulu dari agenda perkara.</p>') +
+        : '<p class="lembut">Belum ada dokumen S11/S12 untuk perkara pekerjaan ini. Buat dulu dari agenda perkara itu.</p>') +
       "</section>";
   }
   UBAH["terapkan-dok"] = function (el) {
@@ -2249,6 +2971,7 @@
   AKSI["terapkan-sesi"] = function (el) {
     var t = S.terapkan, j = S.draf.job, d = t.dok;
     if (!d || d.status === "final" || d.status === "dibatalkan") { toast("Dokumen terkunci.", true); return; }
+    if (d.caseId !== kasusJobId(j)) { toast("Dokumen itu bukan dari perkara pekerjaan ini; sesi tidak diterapkan.", true); return; }
     var o = orangSnapshot(d).filter(function (x) { return x.id === t.personId; })[0];
     if (!o) return;
     if (!Array.isArray(d.fields.pemeriksaan)) d.fields.pemeriksaan = [];
@@ -2278,7 +3001,7 @@
     var isi = { pengguna: tabPengguna, master: tabMaster, api: tabApi, audit: tabAudit }[tab] || tabPengguna;
     isiLayar(
       kepala("Admin", "Master & Admin", "Akun, data acuan, penyedia API, dan audit sistem — tanpa isi pekerjaan Panitera Pengganti.", "") +
-      SPANDUK_DUMMY +
+      spandukDummy() +
       tabHtml("admin", [["pengguna", "Pengguna"], ["master", "Master"], ["api", "Penyedia API"], ["audit", "Audit"]], tab) +
       isi());
     if (tab === "audit" && S.audit === null) muatAudit();
@@ -2385,13 +3108,21 @@
       '<p class="lembut">Model persis dipilih dari yang lulus uji akun dummy, bukan dikunci dari dokumentasi. Kunci hanya disimpan server: kolom di bawah selalu mulai kosong, kosong berarti tidak diubah, dan kunci tersimpan tidak pernah ditampilkan.</p>' +
       '<div class="ladang">' +
       isian("Nama aplikasi", "pengaturan", "appName") +
-      isian("Batas audio aplikasi (MB)", "pengaturan", "maxAudioMB", { type: "number", bantuan: "Batas penyedia dapat berbeda dan ditampilkan terpisah." }) +
+      isian("Batas audio (MB)", "pengaturan", "maxAudioMB", { type: "number", deskripsi: "galat-pengaturan", bantuan: serverAudioBesar()
+        ? "Maksimum 100 MB, minimum 1 MB. Admin dapat menurunkannya; batas yang lebih rendah berlaku untuk unggah baru. Audio lama berpola dummy sampai 100 MB tetap dapat ditranskripsikan dengan persetujuan AI baru dan tidak dihapus. Batas unggah efektif saat ini " + labelBatasIni() + "."
+        : "Batas efektif saat ini " + labelBatasIni() + " pada backend saat ini (maksimum 14 MB" + (serverCukup() ? ", dikunci server" : ", dibatasi layar ini") + "). Plafon 100 MB baru ada sesudah backend v1.2.0 terpasang." }) +
+      (serverAudioBesar()
+        ? '<div class="isian"><label for="batas-groq">Batas berkas Groq</label><input type="text" id="batas-groq" disabled value="25 MB (25.000.000 byte)">' +
+          '<div class="bantuan lembut kecil-teks">Ditetapkan server, tidak dapat diubah di sini. Berkas di atas batas ini hanya dapat memakai Gemini; rekaman tidak dipotong untuk memasukkannya ke Groq.</div></div>' : "") +
       isian("Model Gemini (utama)", "pengaturan", "geminiModel") +
       isian("Kunci Gemini baru", "pengaturan", "geminiKey", { type: "password", bantuan: set.geminiConfigured ? "Status: terkonfigurasi di server." : "Status: belum terkonfigurasi." }) +
       isian("Model Groq (cadangan)", "pengaturan", "groqModel") +
       isian("Kunci Groq baru", "pengaturan", "groqKey", { type: "password", bantuan: set.groqConfigured ? "Status: terkonfigurasi di server." : "Status: belum terkonfigurasi." }) +
       "</div>" +
-      '<div class="kotak-abu" style="margin-top:1rem"><strong>Gerbang data nyata terkunci.</strong> <code>allowRealData = false</code> pada v1 dan tidak ada saklar UI untuk menyalakannya. Kunci tersedia tidak berarti rekaman nyata boleh dikirim; tier, kebijakan data penyedia, dan izin instansi adalah gerbang terpisah.</div>' +
+      (S.galatPengaturan ? '<div class="kotak-galat" role="alert" id="galat-pengaturan" style="margin-top:1rem">' + esc(S.galatPengaturan) + "</div>"
+        : '<div id="galat-pengaturan" hidden></div>') +
+      '<div class="kotak-abu" style="margin-top:1rem">' + teksGerbang() +
+      (serverAudioBesar() ? " Keadaan pekerja latar belum dapat dibaca dari server; pastikan pemicu antrean terpasang saat deploy sebelum mengandalkan kelanjutan sesudah tab ditutup." : "") + "</div>" +
       '<div class="aksi"><button type="button" class="tombol utama-t" data-act="simpan-pengaturan">Simpan pengaturan</button>' +
       (set.geminiConfigured ? '<button type="button" class="tombol bahaya" data-act="hapus-kunci" data-kunci="geminiKey">Hapus kunci Gemini</button>' : "") +
       (set.groqConfigured ? '<button type="button" class="tombol bahaya" data-act="hapus-kunci" data-kunci="groqKey">Hapus kunci Groq</button>' : "") +
@@ -2400,6 +3131,9 @@
   }
   function kirimPengaturan(el, tambahan) {
     var d = S.draf.pengaturan;
+    var periksa = PG ? PG.periksaBatasAdmin(d.maxAudioMB, boot().version) : { sah: false, teks: "Modul pengamanan tidak termuat." };
+    if (!periksa.sah) { S.galatPengaturan = periksa.teks; rerender(); return Promise.resolve(null); }
+    S.galatPengaturan = "";
     var data = {
       settings: { appName: d.appName, geminiModel: d.geminiModel, groqModel: d.groqModel, maxAudioMB: d.maxAudioMB },
       geminiKey: d.geminiKey || "", groqKey: d.groqKey || ""
@@ -2412,13 +3146,13 @@
       perbaruiBoot({ settings: h.settings });
       S.draf.pengaturan = null; tandaiKotor(false);
       gambarKerangka(); rerender();
-    }).catch(function (e) { sibuk(""); if (el) el.disabled = false; galatToast(e); });
+    }).catch(function (e) { sibuk(""); if (el) el.disabled = false; S.galatPengaturan = (e && e.message) || "Pengaturan belum tersimpan."; rerender(); return null; });
   }
-  AKSI["simpan-pengaturan"] = function (el) { kirimPengaturan(el).then(function () { toast("Pengaturan tersimpan; kunci tidak ditampilkan kembali."); }); };
+  AKSI["simpan-pengaturan"] = function (el) { kirimPengaturan(el).then(function (h) { if (h) toast("Pengaturan tersimpan; kunci tidak ditampilkan kembali."); }); };
   AKSI["hapus-kunci"] = function (el) {
     if (!confirm("Hapus kunci penyedia ini dari server?")) return;
     var t = {}; t[el.dataset.kunci] = "__HAPUS__";
-    kirimPengaturan(el, t).then(function () { toast("Kunci dihapus dari server."); });
+    kirimPengaturan(el, t).then(function (h) { if (h) toast("Kunci dihapus dari server."); });
   };
 
   function muatAudit() {
@@ -2448,15 +3182,22 @@
     S.gambarUlang = layarPanduan;
     isiLayar(
       kepala("Panduan", "Alur kerja dan renvoi", "Acuan SK Dirjen Badimiltun 238/2022; aplikasi tidak menetapkan kebijakan instansi.", "") +
-      SPANDUK_DUMMY +
+      spandukDummy() +
       '<div class="kisi-2">' +
       '<section class="kartu"><h2>Alur singkat</h2><ol>' +
-      "<li>Lengkapi master perkara sekali: pihak, kuasa, susunan, orang, kamus, agenda.</li>" +
-      "<li>Buat berita acara dari agenda dan preset; snapshot disalin saat itu.</li>" +
+      "<li>Buat perkara dummy dengan pola nomor 900–999/KODE/2099/KODE-SATKER, misalnya 999/G/2099/PTUN.PLG (kode perkara boleh bergaris miring, misalnya 900/G/KI/2099/PTUN.PLG), lalu lengkapi pihak, kuasa, susunan, ahli/saksi, kamus, dan agenda sekali input.</li>" +
+      "<li>Buat berita acara dari agenda dan preset; data perkara disalin sebagai snapshot saat itu.</li>" +
       "<li>Konfirmasi kehadiran dan isi modul agenda. Fakta tidak diisi templat.</li>" +
-      "<li>Untuk ahli/saksi: audio dummy API, impor teks, atau manual — lalu petakan pembicara dan koreksi sambil mendengar.</li>" +
-      "<li>Selesaikan penghalang validasi, tinjau peringatan, lihat pratinjau.</li>" +
-      "<li>Ekspor DOCX, periksa di Word, baru tandai siap final/final. Koreksi sesudah final menjadi revisi baru.</li>" +
+      (serverAudioBesar()
+        ? "<li>Untuk ahli/saksi, gunakan audio dummy maksimum " + esc(labelBatasIni()) + " dengan pernyataan dummy, impor teks, atau input manual. " +
+          "Rekaman dikirim utuh dan tidak dipotong menurut durasi. Pengiriman ke penyedia AI memerlukan persetujuan tersendiri; Groq hanya untuk berkas sampai 25 MB, " +
+          "berkas yang lebih besar memakai Gemini. Rekaman 15 menit atau kurang dapat dimintakan label pembicara, sedangkan rekaman yang lebih panjang menghasilkan penanda waktu tanpa label dan dipetakan manual. Koreksi semua hasilnya sebelum dipakai.</li>"
+        : "<li>Untuk ahli/saksi, gunakan audio dummy maksimum " + esc(labelBatasIni()) + " dengan pernyataan dummy, impor teks, atau input manual; lalu petakan pembicara dan koreksi hasilnya. " +
+          "Pengiriman ke penyedia AI memerlukan persetujuan tersendiri. Audio utuh 100 MB belum tersedia pada backend saat ini.</li>") +
+      "<li>Jalankan validasi: selesaikan penghalang, tinjau peringatan, dan lihat pratinjau.</li>" +
+      "<li>Simpan, ekspor DOCX draf, lalu periksa hasilnya di Word. Bila ada koreksi, kembali sunting di aplikasi, simpan, dan ulangi validasi serta ekspor draf.</li>" +
+      "<li>Sesudah hasil Word benar dan tidak ada penghalang, tandai Siap final, lalu Final bila memang sudah waktunya.</li>" +
+      "<li>Koreksi sesudah Final dibuat sebagai dokumen revisi baru; dokumen final lama tidak ditimpa.</li>" +
       "</ol></section>" +
       '<section class="kartu"><h2>Renvoi (SK hlm. 24)</h2>' +
       "<p>Koreksi sesudah cetak dilakukan pada kertas, bukan ditiru sebagai coretan digital:</p><ul>" +
@@ -2468,7 +3209,19 @@
       "</div>" +
       '<section class="kartu"><h2>Batas yang jujur</h2><ul>' +
       "<li><strong>Kecepatan:</strong> menu dan data yang pernah dibuka tampil dari cache tab, perkara/dokumen di-prefetch saat kursor mendekat. Panggilan pertama GAS, simpan, unggah audio, dan transkripsi penyedia tetap pekerjaan jaringan.</li>" +
-      "<li><strong>Data nyata belum boleh:</strong> gerbang server <code>allowRealData</code> false; persetujuan dummy tidak berlaku untuk rekaman nyata.</li>" +
+      (serverAudioBesar()
+        ? "<li><strong>Audio besar dan pekerjaan latar:</strong> unggah dari browser ke Drive aplikasi harus ditunggu sampai server memastikan berkas utuh tersimpan. " +
+          "Sesudah itu, pengiriman ke penyedia AI adalah tindakan terpisah. Pekerjaan yang sudah diterima server berjalan di latar dan tab boleh ditutup; buka kembali pekerjaan itu untuk melihat status terakhirnya. " +
+          "Salinan sementara di Gemini diminta hapus sesudah pekerjaan selesai lewat penyedia mana pun (termasuk bila cadangan Groq yang menyelesaikan), gagal final, atau dibatalkan, dan keadaan penghapusannya dicatat di halaman pekerjaan; bila penghapusan gagal, salinan itu kedaluwarsa paling lama 48 jam menurut retensi penyedia dan itu bukan kegagalan transkrip. " +
+          "Gangguan sementara yang masih proses mempertahankan salinan dan kemajuan tersimpan. Bila pekerjaan gagal final, kemajuan berkas dan permintaan Gemini untuk percobaan itu dibersihkan, jadi menjalankan ulang mengunggah ulang berkas dari Drive aplikasi dan bisa memakai kuota atau biaya lagi — bukan melanjutkan kemajuan lama. " +
+          "Bila akhir pengiriman ke Gemini tidak jelas, aplikasi dapat mencoba menemukan salinannya dalam satu daftar berkas penyedia, tetapi pemulihan itu tidak pasti ketemu; bila tidak ketemu, sesi pengiriman baru dimulai dan salinan yang tertinggal kedaluwarsa paling lama 48 jam. " +
+          "Permintaan transkripsi latar tersimpan di penyedia menurut masa simpan mereka, sedangkan berkas di Drive aplikasi tetap ada. Hasil AI selalu draf dan harus dikoreksi manusia.</li>"
+        : "<li><strong>Audio pada backend saat ini:</strong> maksimum 14 MB" + (serverCukup() ? " dan dikunci server" : " di layar ini") +
+          "; audio utuh 100 MB, pekerjaan latar bertahap, dan pembatalan pekerjaan baru ada sesudah backend v1.2.0 terpasang.</li>") +
+      "<li><strong>Data nyata belum boleh:</strong> Mode dummy keras " + (serverCukup() ? "ditegakkan server" : "di layar ini (backend belum v1.1.0, deploy backend v1.2.0 dulu)") +
+      " untuk pola nomor perkara baru, unggah dan transkripsi baru, API AI, serta Siap final/Final." +
+      (serverAudioBesar() ? " Batas 100 MB tidak mengubah gerbang itu." : "") +
+      " Pola nomor dan pernyataan dummy bukan bukti bahwa isinya fiktif, persetujuan dummy tidak berlaku untuk data atau rekaman nyata, dan pemakaian API nyata memerlukan izin serta batas biaya terpisah.</li>" +
       "<li><strong>SK formalnya persidangan elektronik</strong> tingkat pertama. Varian Hakim Tunggal, perlawanan/permohonan, penolakan intervensi, dan keadaan tidak hadir/tidak mengajukan berlabel rancangan dan perlu tinjauan satker.</li>" +
       "<li><strong>AI hanya usulan:</strong> label pembicara bukan identitas, perapian AI nonaktif sampai model diputuskan, dan amar putusan tidak disusun AI.</li>" +
       "<li><strong>Pratinjau bukan Word:</strong> pagination dan total halaman akhir ditentukan Word; uji visual profil tetap wajib.</li>" +
@@ -2487,7 +3240,7 @@
     var u = saya(), set = pengaturan();
     isiLayar(
       kepala("Pengaturan", "Akun, backup, dan cache", "", "") +
-      SPANDUK_DUMMY +
+      spandukDummy() +
       '<div class="kisi-2">' +
       '<section class="kartu"><h2>Akun</h2><table class="polos"><tbody>' +
       "<tr><th>Nama</th><td>" + esc(u.nama || "") + "</td></tr>" +
@@ -2496,7 +3249,7 @@
       "<tr><th>Versi server</th><td>" + esc(boot().version || "—") + "</td></tr>" +
       "<tr><th>Versi frontend</th><td>" + esc(VERSI_FRONTEND) + "</td></tr>" +
       "<tr><th>Templat</th><td>" + esc((templat() && templat().VERSION) || "tidak termuat") + "</td></tr>" +
-      "<tr><th>Data nyata</th><td><strong>Terkunci (false)</strong></td></tr>" +
+      "<tr><th>Data nyata</th><td><strong>Belum boleh — Mode dummy keras aktif</strong></td></tr>" +
       "<tr><th>Gemini / Groq</th><td>" + esc((set.geminiModel || "—") + " / " + (set.groqModel || "—")) + "</td></tr>" +
       '</tbody></table><p class="lembut kecil-teks">Reset kata sandi dilakukan Admin. Menyembunyikan menu bukan keamanan; hak akses diperiksa server.</p></section>' +
       '<section class="kartu"><h2>Backup JSON</h2>' +

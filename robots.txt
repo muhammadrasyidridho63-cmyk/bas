@@ -1,0 +1,3 @@
+# BA Sidang — aplikasi login uji dummy; bukan halaman publik.
+User-agent: *
+Disallow: /
