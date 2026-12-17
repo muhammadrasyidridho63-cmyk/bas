@@ -1,4 +1,4 @@
-/* BA Sidang v1.2.2 — frontend statis (GitHub Pages) untuk GAS REST.
+/* BA Sidang v1.2.3 — frontend statis (GitHub Pages) untuk GAS REST.
  * Kontrak: KONTRAK-INTEGRASI.md. Templat: window.BA_TEMPLATES (templates.js).
  * DOCX: window.BA_DOCX (docx.js). Tanpa CDN, tanpa mode demo, tanpa data nyata.
  *
@@ -12,7 +12,7 @@
 (function () {
   "use strict";
 
-  var VERSI_FRONTEND = "1.2.2";
+  var VERSI_FRONTEND = "1.2.3";
   var PG = window.BA_PENGAMANAN || null; /* js/pengamanan.js; hilang = fail-closed */
   var API = window.BA_API;
   var CFG = window.BA_CONFIG || {};
@@ -74,7 +74,7 @@
     audit: null,
     terpilih: {},            /* segmen transkrip terpilih (checkbox Q&A saja) */
     terapkan: {},            /* keadaan panel terapkan sesi ke dokumen */
-    rentang: null            /* panel pemetaan rentang segmen v1.2.2 (layar saja) */
+    rentang: null            /* panel pemetaan rentang segmen (layar saja) */
   };
 
   function boot() { return S.boot || {}; }
@@ -178,18 +178,156 @@
   }
   function galatToast(e) { toast((e && e.message) || "Terjadi kesalahan.", true); }
 
-  function modal(html) {
-    tutupModal();
+  /* ---------------- Modal bersama (v1.2.3) ----------------
+     Satu modal pada satu waktu; pemicu kedua saat modal terbuka diabaikan.
+     Dialog konfirmasi/isian bersifat asinkron (janji): tidak ada aksi
+     sebelum tombol konfirmasi ditekan satu kali, dan Batal/Esc/klik latar
+     berarti nol perubahan. Fokus awal Batal untuk aksi destruktif/berisiko,
+     Tab berputar di dalam modal, latar inert + gulir terkunci, fokus
+     kembali ke pemicu sesudah modal tertutup. */
+  var modalKeadaan = null;
+  function kunciLatarModal(kunci) {
+    var appEl = $("#app");
+    if (appEl) {
+      if ("inert" in appEl) appEl.inert = kunci;
+      if (kunci) appEl.setAttribute("aria-hidden", "true");
+      else appEl.removeAttribute("aria-hidden");
+    }
+    if (document.body && document.body.classList)
+      document.body.classList.toggle("modal-terbuka", kunci);
+  }
+  function modal(html, opsi) {
+    opsi = opsi || {};
+    if (modalKeadaan && modalKeadaan.jenis === "dialog") return null;
+    var pemicuLama = modalKeadaan ? modalKeadaan.pemicu : null;
+    if (modalKeadaan) { var lama = $("#tirai"); if (lama) lama.remove(); modalKeadaan = null; }
     var t = document.createElement("div");
     t.className = "tirai"; t.id = "tirai";
-    t.innerHTML = '<div class="modal" role="dialog" aria-modal="true">' + html + "</div>";
+    t.innerHTML = '<div class="modal" role="' + (opsi.peran || "dialog") + '" aria-modal="true"' +
+      (opsi.labelId ? ' aria-labelledby="' + opsi.labelId + '"' : "") +
+      (opsi.deskripsiId ? ' aria-describedby="' + opsi.deskripsiId + '"' : "") + ">" + html + "</div>";
     t.addEventListener("click", function (e) { if (e.target === t) tutupModal(); });
+    t.addEventListener("keydown", function (e) { tanganiTombolModal(e, t); });
     document.body.appendChild(t);
-    var f = t.querySelector("input, select, textarea, button");
-    if (f) f.focus();
+    modalKeadaan = { jenis: opsi.jenis || "umum",
+      pemicu: opsi.pemicu || pemicuLama || document.activeElement || null,
+      putuskan: opsi.putuskan || null, nilaiBatal: opsi.nilaiBatal,
+      nilaiYa: null, enterKirim: !!opsi.enterKirim,
+      saatTutup: opsi.saatTutup || null };
+    kunciLatarModal(true);
+    var f = opsi.fokus ? t.querySelector(opsi.fokus)
+      : t.querySelector("input, select, textarea, button");
+    if (f && f.focus) f.focus();
     return t;
   }
-  function tutupModal() { var t = $("#tirai"); if (t) t.remove(); }
+  function tutupModal(hasil, adaHasil) {
+    var t = $("#tirai");
+    if (!t && !modalKeadaan) return;
+    var keadaan = modalKeadaan; modalKeadaan = null;
+    if (t) t.remove();
+    kunciLatarModal(false);
+    if (keadaan && keadaan.putuskan)
+      keadaan.putuskan(adaHasil ? hasil : keadaan.nilaiBatal);
+    if (keadaan && keadaan.saatTutup) keadaan.saatTutup();
+    var p = keadaan && keadaan.pemicu;
+    if (p && p.focus && p.isConnected !== false && !p.disabled) p.focus();
+  }
+  function putuskanDialog(ya) {
+    var keadaan = modalKeadaan, t = $("#tirai");
+    if (!keadaan || keadaan.jenis !== "dialog") return;
+    /* Keputusan pertama mengunci: tombol/kolom nonaktif, klik berikutnya
+       (termasuk dobel klik) tidak menjalankan aksi kedua kali. */
+    if (t) $$("button, input, select, textarea", t).forEach(function (x) { x.disabled = true; });
+    var nilai = ya && keadaan.nilaiYa ? keadaan.nilaiYa() : keadaan.nilaiBatal;
+    tutupModal(nilai, true);
+  }
+  function tanganiTombolModal(e, t) {
+    if (e.key === "Escape") { e.preventDefault(); tutupModal(); return; }
+    if (e.key === "Enter" && modalKeadaan && modalKeadaan.enterKirim &&
+        e.target && e.target.id === "dialog-isian") {
+      e.preventDefault(); putuskanDialog(true); return;
+    }
+    if (e.key !== "Tab") return;
+    var daftar = $$("button, input, select, textarea, a[href]", t)
+      .filter(function (x) { return !x.disabled && x.hidden !== true; });
+    if (!daftar.length) { e.preventDefault(); return; }
+    var aktif = document.activeElement, i = daftar.indexOf(aktif);
+    if (e.shiftKey && i <= 0) { e.preventDefault(); daftar[daftar.length - 1].focus(); }
+    else if (!e.shiftKey && (i < 0 || i === daftar.length - 1)) {
+      e.preventDefault(); daftar[0].focus();
+    }
+  }
+  function paragrafPesan(pesan) {
+    return String(pesan || "").split(/\n\n+/).map(function (p) {
+      return "<p>" + esc(p).replace(/\n/g, "<br>") + "</p>";
+    }).join("");
+  }
+  function kakiDialog(tombolYa, kelasYa, yaNonaktif) {
+    return '<div class="kaki">' +
+      '<button type="button" class="tombol" data-dialog="batal">Batal</button>' +
+      '<button type="button" class="tombol ' + kelasYa + '" data-dialog="ya"' +
+      (yaNonaktif ? " disabled" : "") + ">" + esc(tombolYa) + "</button></div>";
+  }
+  function ikatTombolDialog(t) {
+    var batal = t.querySelector('[data-dialog="batal"]');
+    var ya = t.querySelector('[data-dialog="ya"]');
+    if (batal) batal.addEventListener("click", function () { putuskanDialog(false); });
+    if (ya) ya.addEventListener("click", function () { putuskanDialog(true); });
+    return { batal: batal, ya: ya };
+  }
+  /* o: {judul, pesan, tombolYa, bahaya, fokusYa, pemicu} -> janji boolean */
+  function mintaKonfirmasi(o) {
+    if (modalKeadaan) return Promise.resolve(false);
+    return new Promise(function (selesai) {
+      var t = modal("<h2 id=\"dialog-judul\">" + esc(o.judul) + "</h2>" +
+        '<div id="dialog-pesan">' + paragrafPesan(o.pesan) + "</div>" +
+        kakiDialog(o.tombolYa, o.bahaya ? "bahaya" : "utama-t", false),
+        { jenis: "dialog", peran: "alertdialog", labelId: "dialog-judul",
+          deskripsiId: "dialog-pesan", pemicu: o.pemicu, putuskan: selesai,
+          nilaiBatal: false,
+          fokus: o.fokusYa ? '[data-dialog="ya"]' : '[data-dialog="batal"]' });
+      if (!t) { selesai(false); return; }
+      modalKeadaan.nilaiYa = function () { return true; };
+      ikatTombolDialog(t);
+    });
+  }
+  /* o: {judul, pesan, label, bantuan, tombolYa, wajib, area, enterKirim,
+         pemicu} -> janji string, atau null bila batal */
+  function mintaIsian(o) {
+    if (modalKeadaan) return Promise.resolve(null);
+    return new Promise(function (selesai) {
+      var kolom = o.area
+        ? '<textarea id="dialog-isian" rows="4" aria-describedby="dialog-bantuan"></textarea>'
+        : '<input type="text" id="dialog-isian" aria-describedby="dialog-bantuan">';
+      var t = modal("<h2 id=\"dialog-judul\">" + esc(o.judul) + "</h2>" +
+        (o.pesan ? '<div id="dialog-pesan">' + paragrafPesan(o.pesan) + "</div>" : "") +
+        '<div class="isian"><label for="dialog-isian">' + esc(o.label) + "</label>" + kolom +
+        '<div class="bantuan" id="dialog-bantuan">' + esc(o.bantuan || "") + "</div></div>" +
+        kakiDialog(o.tombolYa, "utama-t", !!o.wajib),
+        { jenis: "dialog", peran: "alertdialog", labelId: "dialog-judul",
+          deskripsiId: o.pesan ? "dialog-pesan dialog-bantuan" : "dialog-bantuan",
+          pemicu: o.pemicu, putuskan: selesai, nilaiBatal: null,
+          enterKirim: !!o.enterKirim, fokus: "#dialog-isian" });
+      if (!t) { selesai(null); return; }
+      var isianEl = t.querySelector("#dialog-isian");
+      modalKeadaan.nilaiYa = function () { return isianEl ? isianEl.value : ""; };
+      var tombol = ikatTombolDialog(t);
+      if (o.wajib && isianEl && tombol.ya) {
+        isianEl.addEventListener("input", function () {
+          tombol.ya.disabled = !String(isianEl.value || "").trim();
+        });
+      }
+      if (isianEl && isianEl.select) isianEl.select();
+    });
+  }
+  /* Sesudah konfirmasi yang menggambar ulang layar dan pemicu lama hilang:
+     fokus ke kontrol padanan, atau ke wadah isi — tidak jatuh ke body. */
+  function fokusPadanan(pemilih) {
+    var el = pemilih ? $(pemilih) : null;
+    if (el && el.focus && !el.disabled) { el.focus(); return; }
+    var isi = $("#isi");
+    if (isi && isi.focus) isi.focus();
+  }
 
   function unduhBlob(blob, nama) {
     var u = URL.createObjectURL(blob);
@@ -394,9 +532,21 @@
       var draf = S.draf[el.dataset.root]; if (!draf) return;
       var daftar = ambilPath(draf, el.dataset.path);
       if (!Array.isArray(daftar)) return;
-      if (!confirm("Hapus baris ini dari draf? Perubahan baru berlaku setelah disimpan.")) return;
-      daftar.splice(Number(el.dataset.i), 1);
-      tandaiKotor(true); rerender();
+      var i = Number(el.dataset.i), root = el.dataset.root, path = el.dataset.path;
+      mintaKonfirmasi({ judul: "Hapus baris ini?",
+        pesan: "Baris ini dihapus dari draf. Perubahan baru berlaku setelah disimpan.",
+        tombolYa: "Ya, hapus", bahaya: true, pemicu: el }).then(function (ya) {
+        if (!ya || S.draf[root] !== draf) return;
+        var kini = ambilPath(draf, path);
+        if (!Array.isArray(kini) || i < 0 || i >= kini.length) return;
+        kini.splice(i, 1);
+        tandaiKotor(true); rerender();
+        var tombol = $$('[data-act="hapus-baris"]').filter(function (x) {
+          return x.dataset.root === root && x.dataset.path === path;
+        });
+        var sasaran = tombol[Math.min(i, tombol.length - 1)];
+        if (sasaran && sasaran.focus) sasaran.focus(); else fokusPadanan(null);
+      });
     },
     "geser": function (el) {
       var draf = S.draf[el.dataset.root]; if (!draf) return;
@@ -610,20 +760,52 @@
       default: return layarBeranda();
     }
   }
+  /* Risiko meninggalkan layar saat ini. Unggahan berjalan dan suntingan
+     kotor yang bersamaan ditanyakan dalam SATU modal gabungan: tidak ada
+     pembatalan unggahan atau pembersihan tanda kotor sebelum keputusan
+     final, jadi Batal benar-benar nol perubahan. */
+  function mintaTinggalkan(untukKeluar, pemicu) {
+    var unggah = !!S.unggahBerjalan, kotor = !!S.kotor;
+    if (!unggah && !kotor) return Promise.resolve(true);
+    var judul, pesan;
+    if (unggah && kotor) {
+      judul = "Unggahan dan suntingan belum selesai";
+      pesan = "Unggahan belum selesai dan berkas belum dinyatakan utuh tersimpan" +
+        (untukKeluar ? ". " : "; meninggalkan halaman ini dapat menghentikan pengiriman dari browser. ") +
+        "Ada juga suntingan yang belum tersimpan dan akan dibuang.";
+    } else if (unggah) {
+      judul = "Unggahan belum selesai";
+      pesan = untukKeluar
+        ? "Unggahan belum selesai dan berkas belum dinyatakan utuh tersimpan."
+        : "Meninggalkan halaman ini dapat menghentikan pengiriman dari browser, dan berkas belum dinyatakan utuh tersimpan.";
+    } else {
+      judul = "Suntingan belum tersimpan";
+      pesan = untukKeluar
+        ? "Keluar akan membuang suntingan yang belum tersimpan itu."
+        : "Pindah layar atau data akan membuang suntingan yang belum tersimpan itu.";
+    }
+    return mintaKonfirmasi({ judul: judul, pesan: pesan, bahaya: true,
+      tombolYa: untukKeluar ? "Ya, keluar" : "Ya, tinggalkan", pemicu: pemicu });
+  }
   window.addEventListener("hashchange", function () {
     if (!S.boot) return;
     if (S.abaiHash) { S.abaiHash = false; return; }
-    if (S.unggahBerjalan && S.hashKini && location.hash !== S.hashKini) {
-      if (!confirm("Unggahan belum selesai. Meninggalkan halaman ini dapat menghentikan pengiriman dari browser, dan berkas belum dinyatakan utuh tersimpan. Tinggalkan juga?")) {
-        S.abaiHash = true; location.hash = S.hashKini; return;
-      }
-      batalkanUnggahanDiam();
-    }
-    if (S.kotor && S.hashKini && location.hash !== S.hashKini) {
-      if (!confirm("Ada suntingan yang belum tersimpan. Pindah layar atau data akan membuang suntingan itu. Tinggalkan tanpa menyimpan?")) {
-        S.abaiHash = true; location.hash = S.hashKini; return;
-      }
-      tandaiKotor(false);
+    var tujuan = location.hash;
+    if ((S.unggahBerjalan || S.kotor) && S.hashKini && tujuan !== S.hashKini) {
+      /* Layar tidak berpindah dulu: hash dikembalikan ke asal, tujuan
+         dipertahankan, modal dibuka di atas layar asal. */
+      S.abaiHash = true; location.hash = S.hashKini;
+      if (S.navigasiMenunggu) return;
+      S.navigasiMenunggu = true;
+      mintaTinggalkan(false, null).then(function (ya) {
+        S.navigasiMenunggu = false;
+        if (!ya) return; /* tetap di layar asal, unggahan+suntingan utuh */
+        batalkanUnggahanDiam();
+        tandaiKotor(false);
+        location.hash = tujuan; /* hashchange berikutnya: penjaga sudah bersih */
+        fokusPadanan(null);
+      });
+      return;
     }
     tampilkan();
   });
@@ -684,11 +866,15 @@
     });
   }
 
-  AKSI["keluar"] = function () {
-    if (S.unggahBerjalan && !confirm("Unggahan belum selesai dan berkas belum dinyatakan utuh tersimpan. Tetap keluar?")) return;
-    batalkanUnggahanDiam();
-    if (S.kotor && !confirm("Ada suntingan yang belum tersimpan. Keluar akan membuang suntingan itu. Tetap keluar?")) return;
-    API.panggil("logout", {}).catch(function () { }).then(function () { akhiriSesi(); });
+  AKSI["keluar"] = function (el) {
+    mintaTinggalkan(true, el).then(function (ya) {
+      if (!ya) return;
+      batalkanUnggahanDiam();
+      API.panggil("logout", {}).catch(function () { }).then(function () {
+        akhiriSesi();
+        fokusPadanan("#masuk-user");
+      });
+    });
   };
   function akhiriSesi(pesan) {
     API.simpanToken("");
@@ -1403,15 +1589,26 @@
       (peringatan.length ? "<h3>Peringatan (" + peringatan.length + ")</h3><ul>" +
         peringatan.map(function (x) {
           return "<li>" + esc(x.message || x.key) +
-            ' <button type="button" class="tombol kecil polos" data-act="abaikan-peringatan" data-key="' + esc(x.key || "") + '">Abaikan dengan alasan…</button></li>';
+            ' <button type="button" class="tombol kecil polos" data-act="abaikan-peringatan" data-key="' + esc(x.key || "") +
+            '" data-pesan="' + esc(x.message || x.key || "") + '">Abaikan dengan alasan…</button></li>';
         }).join("") + "</ul>" : "") +
       '<p class="lembut kecil-teks">Peringatan tidak mengubah data diam-diam; Anda yang memutuskan.</p></section>';
   }
   AKSI["abaikan-peringatan"] = function (el) {
-    var alasan = prompt("Alasan mengabaikan peringatan ini (tercatat di dokumen):");
-    if (!alasan) return;
-    S.draf.dokumen.peringatanDiabaikan.push({ key: el.dataset.key, alasan: alasan, at: new Date().toISOString() });
-    tandaiKotor(true); rerender();
+    var d = S.draf.dokumen;
+    if (!d) return;
+    mintaIsian({ judul: "Abaikan peringatan ini?",
+      pesan: el.dataset.pesan ? "Peringatan: " + el.dataset.pesan : "",
+      label: "Alasan mengabaikan peringatan ini",
+      bantuan: "Alasan wajib diisi dan tercatat di dokumen.",
+      tombolYa: "Ya, abaikan", wajib: true, area: true, pemicu: el
+    }).then(function (alasan) {
+      if (alasan === null || !String(alasan).trim() || S.draf.dokumen !== d) return;
+      if (!Array.isArray(d.peringatanDiabaikan)) d.peringatanDiabaikan = [];
+      d.peringatanDiabaikan.push({ key: el.dataset.key, alasan: alasan, at: new Date().toISOString() });
+      tandaiKotor(true); rerender();
+      fokusPadanan('[data-act="abaikan-peringatan"]');
+    });
   };
 
   /* ---- Editor field generik dari skema BA_TEMPLATES ---- */
@@ -1720,6 +1917,13 @@
       (perkara.nomorLengkap ? " | Nomor " + perkara.nomorLengkap : "") +
       (d.status === "final" ? "" : " | DRAF — BELUM FINAL");
   }
+  /* Frasa status dibungkus agar tidak pecah antarbaris di pratinjau. */
+  function kakiLembarHtml(d) {
+    return esc(footerDokumen(d))
+      .replace("DRAF — BELUM FINAL", '<span class="frasa-status">DRAF — BELUM FINAL</span>')
+      .replace("DIBATALKAN — BUKAN DOKUMEN FINAL",
+        '<span class="frasa-status">DIBATALKAN — BUKAN DOKUMEN FINAL</span>');
+  }
   function tabPratinjau(d) {
     var isi;
     try { isi = blokDokumen(d).map(gambarBlok).join(""); }
@@ -1727,7 +1931,7 @@
     return '<div class="kotak-abu">Pratinjau dan DOCX berasal dari blok terstruktur yang sama. Lebar A4 dan margin ditampilkan mendekati profil SK (Arial 12, spasi 1,5, margin atas 3 cm, bawah 3 cm, kiri 5 cm, kanan 1,5 cm); pemenggalan baris, pagination, dan total halaman akhir ditentukan Word — pratinjau ini tidak persis piksel.</div>' +
       '<div class="aksi" style="margin-bottom:1rem"><button type="button" class="tombol utama-t" data-act="ekspor-docx">' + (d.status === "final" ? "Ekspor DOCX final" : "Ekspor DOCX draf") + '</button></div>' +
       '<div class="meja-pratinjau"><div class="lembar">' + isi +
-      '<div class="kaki-lembar">Hal. … dari … | ' + esc(footerDokumen(d)) + "</div></div></div>";
+      '<div class="kaki-lembar">Hal. … dari … | ' + kakiLembarHtml(d) + "</div></div></div>";
   }
 
   function tabVersi(d) {
@@ -1784,9 +1988,17 @@
     });
   };
   AKSI["simpan-versi"] = function (el) {
-    var catatan = prompt("Catatan versi ini (boleh dikosongkan):", "");
-    if (catatan === null) return;
-    simpanDokumen(el, true, catatan).then(function () { toast("Versi baru tersimpan."); rerender(); }).catch(galatToast);
+    mintaIsian({ judul: "Simpan versi baru",
+      label: "Catatan versi (boleh dikosongkan)",
+      bantuan: "Catatan ini tercatat pada riwayat versi dokumen.",
+      tombolYa: "Ya, simpan versi", enterKirim: true, pemicu: el
+    }).then(function (catatan) {
+      if (catatan === null) return; /* batal tidak sama dengan kosong */
+      simpanDokumen(el, true, catatan).then(function () {
+        toast("Versi baru tersimpan."); rerender();
+        fokusPadanan('[data-act="simpan-versi"]');
+      }).catch(galatToast);
+    });
   };
   AKSI["status-dokumen"] = function (el) {
     var d = S.draf.dokumen;
@@ -1796,9 +2008,25 @@
       var alasan = alasanFinalDok(d);
       if (alasan.terkunci) { toast(alasan.teks, true); rerender(); return; }
     }
-    if (status === "final" && !confirm(S.kotor
-      ? "Ada suntingan yang belum tersimpan. Suntingan itu akan disimpan dulu, lalu dokumen difinalkan dan terkunci. Koreksi sesudahnya menjadi dokumen revisi baru. Lanjutkan?"
-      : "Final mengunci dokumen ini. Koreksi sesudahnya menjadi dokumen revisi baru, dan dokumen ini tidak ditimpa. Lanjutkan?")) return;
+    if (status === "final") {
+      mintaKonfirmasi({ judul: "Finalkan dokumen ini?",
+        pesan: S.kotor
+          ? "Ada suntingan yang belum tersimpan. Suntingan itu akan disimpan dulu, lalu dokumen difinalkan dan terkunci. Koreksi sesudahnya menjadi dokumen revisi baru."
+          : "Final mengunci dokumen ini. Koreksi sesudahnya menjadi dokumen revisi baru, dan dokumen ini tidak ditimpa.",
+        tombolYa: "Ya, finalkan", pemicu: el }).then(function (ya) {
+        if (!ya) {
+          /* Batal: pemilih status kembali ke nilai semula. */
+          var pemilih = $("#status-dok");
+          if (pemilih) pemilih.value = d.status;
+          return;
+        }
+        if (S.draf.dokumen === d) lanjutStatusDokumen(el, d, status);
+      });
+      return;
+    }
+    lanjutStatusDokumen(el, d, status);
+  };
+  function lanjutStatusDokumen(el, d, status) {
     el.disabled = true;
     if (S.kotor && status !== "siap_final" && status !== "final") {
       /* Turun status + simpan suntingan dalam satu documentSave berstatus
@@ -1831,10 +2059,18 @@
         S.galatStatus = (e && e.message) || "Permintaan ditolak atau gagal di server dan belum terbukti tersimpan. Muat ulang data ini sebelum mencoba lagi.";
         galatToast(e); rerender();
       });
-  };
+  }
   AKSI["revisi-dokumen"] = function (el) {
     var lama = S.draf.dokumen;
-    if (!confirm("Buat dokumen revisi baru dari dokumen ini? Dokumen lama dan versinya tidak ditimpa.")) return;
+    if (!lama) return;
+    mintaKonfirmasi({ judul: "Buat dokumen revisi?",
+      pesan: "Dokumen revisi baru dibuat dari dokumen ini. Dokumen lama dan versinya tidak ditimpa.",
+      tombolYa: "Ya, buat revisi", fokusYa: true, pemicu: el }).then(function (ya) {
+      if (!ya || S.draf.dokumen !== lama) return;
+      buatRevisiDokumen(el, lama);
+    });
+  };
+  function buatRevisiDokumen(el, lama) {
     var baru = clone(lama);
     var idLama = baru.id;
     baru.id = ""; baru.status = "draf"; baru.versi = 1;
@@ -1849,8 +2085,9 @@
         S.drafId.dokumen = ""; tandaiKotor(false);
         toast("Revisi dibuat sebagai dokumen baru.");
         location.hash = "#/dokumen/" + encodeURIComponent(dok.id);
+        fokusPadanan(null);
       }).catch(function (e) { el.disabled = false; sibuk(""); galatToast(e); });
-  };
+  }
   function lakukanEksporDocx() {
     var d = S.draf.dokumen;
     if (!window.BA_DOCX) { toast("Modul DOCX (js/docx.js) tidak termuat.", true); return; }
@@ -1868,7 +2105,7 @@
   }
   /* Ekspor draf berlabel memang alur periksa di Word; penghalang dan/atau
      suntingan belum tersimpan hanya meminta satu konfirmasi jujur. */
-  AKSI["ekspor-docx"] = function () {
+  AKSI["ekspor-docx"] = function (el) {
     var d = S.draf.dokumen;
     if (!d) return;
     if (d.status === "final") { lakukanEksporDocx(); return; }
@@ -1876,9 +2113,10 @@
     var pesan = PG ? PG.pesanEksporDraf({ penghalang: v.blockers.length, gagal: v.gagal, kotor: S.kotor })
       : "Validasi belum dapat dijalankan, jadi kelengkapan dokumen ini belum terbukti.";
     if (!pesan) { lakukanEksporDocx(); return; }
-    modal("<h2>Ekspor DOCX draf?</h2><p>" + esc(pesan) + "</p>" +
+    modal("<h2 id=\"modal-judul\">Ekspor DOCX draf?</h2><p>" + esc(pesan) + "</p>" +
       '<div class="kaki"><button type="button" class="tombol" data-act="tutup-modal">Batal</button>' +
-      '<button type="button" class="tombol utama-t" data-act="ekspor-docx-pasti">Tetap ekspor draf</button></div>');
+      '<button type="button" class="tombol utama-t" data-act="ekspor-docx-pasti">Tetap ekspor draf</button></div>',
+      { labelId: "modal-judul", pemicu: el });
   };
   AKSI["ekspor-docx-pasti"] = function () { tutupModal(); lakukanEksporDocx(); };
 
@@ -2091,7 +2329,7 @@
       '<div id="galat-berkas" class="galat-field" role="alert" style="margin-top:.5rem"' + (S.galatBerkas ? "" : " hidden") + ">" + esc(S.galatBerkas || "") + "</div>" +
       '<div class="centang"><input type="checkbox" id="setuju-unggah" data-ubah="setuju-unggah"' + (S.setujuUnggah ? " checked" : "") + mati + ">" +
       '<label for="setuju-unggah">' + esc(PG ? PG.PERNYATAAN_UNGGAH : "") + "</label></div>" +
-      '<div id="panel-unggah">' + panelUnggahHtml() + "</div>" +
+      '<div id="panel-unggah" tabindex="-1">' + panelUnggahHtml() + "</div>" +
       '<div class="aksi" style="margin-top:.8rem"><button type="button" class="tombol utama-t" id="tombol-unggah" data-act="unggah-audio" aria-describedby="petunjuk-unggah"' +
       (unggahSiap() && !S.unggahBerjalan ? "" : " disabled") + '>Unggah ke Drive aplikasi</button>' +
       '<span class="lembut kecil-teks" id="petunjuk-unggah"' + (unggahSiap() ? " hidden" : "") + '>Pilih perkara berpola dummy dan berkas yang sah, lalu centang pernyataan dummy.</span></div>' +
@@ -2242,12 +2480,17 @@
       return null;
     });
   }
-  AKSI["batalkan-unggahan"] = function () {
+  AKSI["batalkan-unggahan"] = function (el) {
     if (!S.unggahBerjalan) return;
-    if (!confirm("Batalkan unggahan ini? Berkas belum dinyatakan utuh tersimpan di Drive aplikasi, dan Anda harus memilih serta mengunggahnya lagi bila masih diperlukan. Permintaan yang sedang berjalan dapat tetap sampai ke server.")) return;
-    batalkanUnggahanDiam();
-    aturKeadaanUnggah({ jenis: "jalan", judul: "Membatalkan unggahan…", persen: null,
-      teks: "Menunggu permintaan yang sedang berjalan berhenti di titik berikutnya." });
+    mintaKonfirmasi({ judul: "Batalkan unggahan ini?",
+      pesan: "Berkas belum dinyatakan utuh tersimpan di Drive aplikasi, dan Anda harus memilih serta mengunggahnya lagi bila masih diperlukan. Permintaan yang sedang berjalan dapat tetap sampai ke server.",
+      tombolYa: "Ya, batalkan", bahaya: true, pemicu: el }).then(function (ya) {
+      if (!ya || !S.unggahBerjalan) return;
+      batalkanUnggahanDiam();
+      aturKeadaanUnggah({ jenis: "jalan", judul: "Membatalkan unggahan…", persen: null,
+        teks: "Menunggu permintaan yang sedang berjalan berhenti di titik berikutnya." });
+      fokusPadanan("#panel-unggah");
+    });
   };
   AKSI["lanjutkan-finalize"] = function () {
     var t = S.finalizeTertunda;
@@ -2332,7 +2575,7 @@
     API.baca("caseGet", { id: a.caseId }).then(function (d) {
       var k = lengkapiKasus(clone(d.case || d));
       var groqMati = PG.kontrolPenyedia({ provider: "groq", size: a.size, batasGroq: batasGroqIni() }).terkunci;
-      S.kirim = { audio: a, kamus: arr(k.kamus), kasus: k, galat: "",
+      S.kirim = { audio: a, kamus: arr(k.kamus), kasus: k, galat: "", pemicu: el,
         provider: groqMati || pengaturan().geminiConfigured ? "gemini" : "groq" };
       gambarModalPersetujuan();
     }).catch(function (e) { el.disabled = false; galatToast(e); });
@@ -2355,7 +2598,7 @@
     var pilihan = PG.kontrolPenyedia({ provider: k.provider, size: a.size, batasGroq: batasGroqIni() });
     k.bisa = !!terkonfigurasi && !pilihan.terkunci;
     modal(
-      "<h2>Persetujuan pengiriman dummy</h2>" +
+      "<h2 id=\"modal-judul\">Persetujuan pengiriman dummy</h2>" +
       "<p>Audio akan <strong>keluar dari Drive aplikasi</strong> ke penyedia berikut. Tidak ada pengiriman sebelum Anda mencentang pernyataan.</p>" +
       '<div class="ladang">' +
       '<div class="isian"><label for="kirim-penyedia">Penyedia</label><select id="kirim-penyedia" data-ubah="kirim-penyedia" aria-describedby="alasan-penyedia">' +
@@ -2395,7 +2638,9 @@
       '<div class="centang"><input type="checkbox" id="setuju-dummy" data-ubah="setuju-dummy">' +
       '<label for="setuju-dummy">' + esc(PERNYATAAN_DUMMY) + "</label></div>" +
       '<div class="kaki"><button type="button" class="tombol" data-act="tutup-modal">Batal</button>' +
-      '<button type="button" class="tombol utama-t" id="tombol-kirim" data-act="kirim-transkripsi" disabled>Buat pekerjaan transkripsi</button></div>');
+      '<button type="button" class="tombol utama-t" id="tombol-kirim" data-act="kirim-transkripsi" disabled>Buat pekerjaan transkripsi</button></div>',
+      { labelId: "modal-judul", pemicu: k.pemicu,
+        saatTutup: function () { if (k.pemicu) k.pemicu.disabled = false; } });
   }
   UBAH["kirim-penyedia"] = function (el) { S.kirim.provider = el.value; S.kirim.galat = ""; gambarModalPersetujuan(); };
   UBAH["setuju-dummy"] = function (el) {
@@ -2427,6 +2672,7 @@
         API.isiCache("jobGet", { id: job.id }, { job: clone(job) });
         toast("Pekerjaan transkripsi dibuat. Statusnya dapat dipantau di halaman pekerjaan ini.");
         location.hash = "#/audio/job/" + encodeURIComponent(job.id);
+        fokusPadanan(null);
         jalankanJob(job.id);
       }
     }).catch(function (e) { sibuk(""); k.galat = (e && e.message) || "Server belum menerima pekerjaan ini."; gambarModalPersetujuan(); });
@@ -2701,13 +2947,16 @@
   }
 
 
-  /* ---------------- Pemetaan rentang segmen (v1.2.2) ----------------
+  /* ---------------- Pemetaan rentang segmen ----------------
      Kontrak UX Nara: satu label ke segmen berurutan lewat nomor Dari-Sampai
      atau tombol Awal/Akhir per segmen. Terapkan hanya mengubah draf dan
      menandai belum disimpan; simpan tetap lewat Simpan transkrip yang ada.
      Checkbox Q&A (S.terpilih) tidak dibaca dan tidak diubah di sini.
      Definisi hitungan tunggal untuk pratinjau/konfirmasi/toast:
-     berubah = kosong + berlabel lain (yang tertimpa); sama tidak berubah. */
+     berubah = kosong + berlabel lain (yang tertimpa); sama tidak berubah.
+     Perbandingan label mengabaikan spasi tepi di kedua sisi: label lama
+     yang hanya beda spasi tepi bukan tertimpa dan tidak ditulis ulang;
+     label yang diterapkan selalu hasil pangkas spasi tepi. */
   function rentangBaru(jobId) {
     return { jobId: jobId || "", dari: "", sampai: "", label: "", terbuka: true,
       status: "", lihat: 0, galat: "", galatField: "", baru: {}, baruSegar: false };
@@ -2752,7 +3001,7 @@
       if (!lama.trim()) h.kosong++;
       else {
         h.berlabel++;
-        if (label && lama === label) h.sama++;
+        if (label && lama.trim() === label.trim()) h.sama++;
         else if (label) {
           h.timpa++;
           var kunci = lama.trim();
@@ -3090,7 +3339,7 @@
     var sasaran = $('.segmen[data-nomor="' + Number(el.dataset.nomor) + '"]');
     if (sasaran && sasaran.scrollIntoView) sasaran.scrollIntoView({ block: "center" });
   };
-  AKSI["terapkan-rentang"] = function () {
+  AKSI["terapkan-rentang"] = function (el) {
     var j = S.draf.job;
     if (!j || !arr(j.segments).length) return;
     if (!polaDummy(nomorJob(j))) return; /* panel nonaktif di luar pola dummy */
@@ -3120,24 +3369,41 @@
       toast(r.status);
       return;
     }
-    if (h.timpa && !confirm(
-      "Terapkan label “" + label + "” ke segmen " + dari + "–" + sampai + " (" + h.total + " segmen)?\n\n" +
-      h.berubah + " segmen akan berubah label. " + h.timpa +
-      " segmen sudah berlabel lain dan akan ditimpa: " + rincianLabelLama(h, true) + ". " +
-      h.sama + " segmen sudah berlabel sama.\n\n" +
-      "Perubahan ini baru berlaku setelah Anda menekan Simpan transkrip. Timpa label segmen itu?")) {
-      r.status = "Penerapan dibatalkan; tidak ada segmen yang diubah.";
-      r.lihat = 0;
-      segarkanRentang();
+    if (h.timpa) {
+      mintaKonfirmasi({ judul: "Timpa label segmen?",
+        pesan: "Terapkan label “" + label + "” ke segmen " + dari + "–" + sampai +
+          " (" + h.total + " segmen)?\n\n" +
+          h.berubah + " segmen akan berubah label. " + h.timpa +
+          " segmen sudah berlabel lain dan akan ditimpa: " + rincianLabelLama(h, true) + ". " +
+          h.sama + " segmen sudah berlabel sama.\n\n" +
+          "Perubahan ini baru berlaku setelah Anda menekan Simpan transkrip.",
+        tombolYa: "Ya, timpa", bahaya: true, pemicu: el }).then(function (ya) {
+        if (!ya) {
+          r.status = "Penerapan dibatalkan; tidak ada segmen yang diubah.";
+          r.lihat = 0;
+          segarkanRentang();
+          return;
+        }
+        if (S.draf.job !== j) return;
+        /* Hitung ulang sesudah modal: pratinjau/konfirmasi/toast tetap satu
+           definisi walau draf berubah selama modal terbuka. */
+        terapkanRentangKini(j, r, dari, sampai, label, hitungRentang(j, dari, sampai, label));
+      });
       return;
     }
+    terapkanRentangKini(j, r, dari, sampai, label, h);
+  };
+  function terapkanRentangKini(j, r, dari, sampai, label, h) {
+    var total = j.segments.length;
     /* Isian kartu lain yang belum dipakai jangan terbuang oleh rerender. */
     var penanya = $("#sesi-penanya"), impor = $("#impor-teks");
     var nilaiPenanya = penanya ? penanya.value : null;
     var nilaiImpor = impor ? impor.value : null;
     var berubahNomor = [];
     for (var i = dari - 1; i < sampai; i++) {
-      if (teks(j.segments[i].speaker) !== label) {
+      /* Sama sesudah spasi tepi dipangkas = tidak berubah, tidak ditulis
+         ulang; label di luar rentang tidak pernah disentuh di sini. */
+      if (teks(j.segments[i].speaker).trim() !== label) {
         j.segments[i].speaker = label;
         berubahNomor.push(i + 1);
       }
@@ -3162,18 +3428,27 @@
     var tombol = $('[data-act="terapkan-rentang"]');
     if (tombol && tombol.focus) tombol.focus();
     toast(pesan);
-  };
+  }
 
   AKSI["jalankan-job"] = function (el) {
     var j = S.draf.job;
-    if (jobGagal(j) && !confirm("Jalankan ulang transkripsi " + (audioDari(j.audioId).name || "audio ini") + " ke " + namaPenyedia(j.provider) +
-        "? Berkas dummy yang sama akan dikirim lagi dan dapat memakai kuota atau biaya penyedia lagi." +
+    if (!j) return;
+    if (!jobGagal(j)) { jalankanJobKini(el, j); return; }
+    mintaKonfirmasi({ judul: "Jalankan ulang transkripsi?",
+      pesan: "Transkripsi " + (audioDari(j.audioId).name || "audio ini") + " dijalankan ulang ke " +
+        namaPenyedia(j.provider) + ". Berkas dummy yang sama akan dikirim lagi dan dapat memakai kuota atau biaya penyedia lagi." +
         (serverAudioBesar()
           ? " Pekerjaan yang gagal final sudah dibersihkan kemajuan penyedianya, jadi berkas diunggah ulang dari Drive aplikasi — percobaan ini tidak melanjutkan kemajuan lama."
-          : ""))) return;
-    el.disabled = true; var g = galatJob(j.id); g.run = 0; g.perluPeriksa = false;
-    jalankanJob(j.id);
+          : ""),
+      tombolYa: "Ya, jalankan ulang", bahaya: true, pemicu: el }).then(function (ya) {
+      if (ya && S.draf.job === j) jalankanJobKini(el, j);
+    });
   };
+  function jalankanJobKini(el, j) {
+    el.disabled = true; var g = galatJob(j.id); g.run = 0; g.perluPeriksa = false;
+    fokusPadanan('[data-act="simpan-transkrip"]');
+    jalankanJob(j.id);
+  }
   AKSI["periksa-job"] = function (el) {
     el.disabled = true; galatJob(S.draf.job.id).periksa = 0; /* manual = mulai lagi */
     periksaJob(S.draf.job.id);
@@ -3181,10 +3456,18 @@
   AKSI["batalkan-job"] = function (el) {
     var j = S.draf.job;
     if (!serverAudioBesar() || !jobBerjalan(j)) return;
-    if (!confirm(j.status === "antre"
-      ? "Batalkan pekerjaan ini? Berkas di Drive aplikasi tetap ada, dan transkripsi tidak akan dijalankan dari pekerjaan ini. Bila sudah ada salinan sementara di Gemini, penghapusannya diminta dan keadaannya dicatat di halaman pekerjaan."
-      : "Minta pembatalan pekerjaan ini? Permintaan Gemini yang belum selesai diminta batal dan salinan sementaranya diminta hapus; keadaan penghapusannya dicatat di halaman pekerjaan. Berkas di Drive aplikasi tetap ada. Panggilan penyedia yang sedang berjalan mungkin sudah diterima atau diproses, jadi pembatalan di aplikasi belum tentu menghentikan pemrosesan atau biaya penyedia.")) return;
+    mintaKonfirmasi({
+      judul: j.status === "antre" ? "Batalkan pekerjaan ini?" : "Minta pembatalan pekerjaan ini?",
+      pesan: j.status === "antre"
+        ? "Berkas di Drive aplikasi tetap ada, dan transkripsi tidak akan dijalankan dari pekerjaan ini. Bila sudah ada salinan sementara di Gemini, penghapusannya diminta dan keadaannya dicatat di halaman pekerjaan."
+        : "Permintaan Gemini yang belum selesai diminta batal dan salinan sementaranya diminta hapus; keadaan penghapusannya dicatat di halaman pekerjaan. Berkas di Drive aplikasi tetap ada. Panggilan penyedia yang sedang berjalan mungkin sudah diterima atau diproses, jadi pembatalan di aplikasi belum tentu menghentikan pemrosesan atau biaya penyedia.",
+      tombolYa: "Ya, batalkan", bahaya: true, pemicu: el }).then(function (ya) {
+      if (ya && S.draf.job === j) batalkanJobKini(el, j);
+    });
+  };
+  function batalkanJobKini(el, j) {
     el.disabled = true; hentikanPolling(); sibuk("Membatalkan pekerjaan…");
+    fokusPadanan('[data-act="simpan-transkrip"]');
     API.panggil("jobCancel", { id: j.id }).then(function (d) {
       sibuk(""); S.galatStatusJob = null; terapkanJob(j.id, d);
     }).catch(function (e) {
@@ -3193,7 +3476,7 @@
       galatJob(j.id).perluPeriksa = true; /* baca status dulu, jangan majukan yang baru diminta batal */
       gambarJob(); jadwalPolling(j.id);
     });
-  };
+  }
   AKSI["simpan-transkrip"] = function (el) {
     var j = S.draf.job;
     if (!polaDummy(nomorJob(j))) { toast("Transkrip data di luar pola dummy hanya dapat dilihat; penyimpanan " + kataDikunci() + ".", true); return; }
@@ -3340,14 +3623,21 @@
     if (!polaDummy(nomorJob(S.draf.job))) { toast("Impor transkrip baru " + kataDikunci() + " karena perkara ini di luar pola dummy.", true); return; }
     var seg = uraiTranskrip(($("#impor-teks") || {}).value || "");
     if (!seg.length) { toast("Tidak ada teks yang dapat diurai.", true); return; }
-    if (el.dataset.mode === "ganti") {
-      if (!confirm("Ganti seluruh segmen draf ini dengan " + seg.length + " segmen impor? Baru berlaku setelah transkrip disimpan.")) return;
-      S.draf.job.segments = seg;
-    } else {
-      S.draf.job.segments = S.draf.job.segments.concat(seg);
-    }
-    tandaiKotor(true); rerender();
-    toast(seg.length + " segmen diimpor ke draf. Petakan pembicara lalu simpan transkrip.");
+    var j = S.draf.job;
+    var terapkanImpor = function () {
+      if (el.dataset.mode === "ganti") j.segments = seg;
+      else j.segments = j.segments.concat(seg);
+      tandaiKotor(true); rerender();
+      toast(seg.length + " segmen diimpor ke draf. Petakan pembicara lalu simpan transkrip.");
+      fokusPadanan('[data-act="impor-transkrip"][data-mode="ganti"]');
+    };
+    if (el.dataset.mode !== "ganti") { terapkanImpor(); return; }
+    mintaKonfirmasi({ judul: "Ganti seluruh segmen?",
+      pesan: "Seluruh segmen draf ini diganti dengan " + seg.length +
+        " segmen impor. Baru berlaku setelah transkrip disimpan.",
+      tombolYa: "Ya, ganti", bahaya: true, pemicu: el }).then(function (ya) {
+      if (ya && S.draf.job === j) terapkanImpor();
+    });
   };
 
   /* ---- Terapkan sesi ke dokumen S11/S12 ---- */
@@ -3574,9 +3864,17 @@
   }
   AKSI["simpan-pengaturan"] = function (el) { kirimPengaturan(el).then(function (h) { if (h) toast("Pengaturan tersimpan; kunci tidak ditampilkan kembali."); }); };
   AKSI["hapus-kunci"] = function (el) {
-    if (!confirm("Hapus kunci penyedia ini dari server?")) return;
-    var t = {}; t[el.dataset.kunci] = "__HAPUS__";
-    kirimPengaturan(el, t).then(function (h) { if (h) toast("Kunci dihapus dari server."); });
+    var nama = el.dataset.kunci === "groqKey" ? "Groq" : "Gemini";
+    mintaKonfirmasi({ judul: "Hapus kunci penyedia ini?",
+      pesan: "Kunci " + nama + " dihapus dari server. Anda harus memasukkan kunci lagi bila ingin memakai " +
+        nama + " sesudah ini.",
+      tombolYa: "Ya, hapus kunci", bahaya: true, pemicu: el }).then(function (ya) {
+      if (!ya) return;
+      var t = {}; t[el.dataset.kunci] = "__HAPUS__";
+      kirimPengaturan(el, t).then(function (h) {
+        if (h) { toast("Kunci dihapus dari server."); fokusPadanan('[data-act="simpan-pengaturan"]'); }
+      });
+    });
   };
 
   function muatAudit() {

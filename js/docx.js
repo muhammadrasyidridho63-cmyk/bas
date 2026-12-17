@@ -1,4 +1,4 @@
-/* Generator DOCX Berita Acara v1.0.1 — tanpa pustaka.
+/* Generator DOCX Berita Acara (modul v1.0.1, polesan footer v1.2.3) — tanpa pustaka.
  * ZIP metode store + CRC32 sendiri; OOXML disusun sebagai teks XML.
  * Profil draf SK 238/2022: A4, Arial 12, spasi 1,5, margin atas 3 cm,
  * bawah 3 cm, kiri 5 cm, kanan 1,5 cm, header/footer 1,27 cm, alinea
@@ -198,22 +198,73 @@
       '<w:cols w:space="708"/><w:docGrid w:linePitch="360"/></w:sectPr></w:body></w:document>';
   }
 
-  function fieldXml(nama) {
+  function fieldXml(nama, ukuran) {
+    var sz = Math.round((ukuran || 10) * 2);
     var rPr = '<w:rPr><w:rFonts w:ascii="Arial" w:hAnsi="Arial" w:cs="Arial"/><w:i/><w:iCs/>' +
-      '<w:sz w:val="20"/><w:szCs w:val="20"/></w:rPr>';
+      '<w:sz w:val="' + sz + '"/><w:szCs w:val="' + sz + '"/></w:rPr>';
     return '<w:r>' + rPr + '<w:fldChar w:fldCharType="begin"/></w:r>' +
       '<w:r>' + rPr + '<w:instrText xml:space="preserve"> ' + nama + ' </w:instrText></w:r>' +
       '<w:r>' + rPr + '<w:fldChar w:fldCharType="separate"/></w:r>' +
       '<w:r>' + rPr + '<w:t>1</w:t></w:r>' +
       '<w:r>' + rPr + '<w:fldChar w:fldCharType="end"/></w:r>';
   }
+  /* Lebar perkiraan Arial (satuan 1/1000 em) untuk memilih ukuran footer.
+     Footer panjang (nomor perkara + label status) pada 10 pt melebihi lebar
+     teks 14,5 cm dan kata terakhirnya membungkus sendirian ke baris kedua.
+     Ukuran hanya mengecil sejauh perlu agar footer tetap satu baris;
+     isi dan field PAGE/NUMPAGES tidak berubah. */
+  var LEBAR_ARIAL = { ' ': 278, '!': 278, '"': 355, '#': 556, '$': 556, '%': 889,
+    '&': 667, "'": 222, '(': 333, ')': 333, '*': 389, '+': 584, ',': 278,
+    '-': 333, '.': 278, '/': 278, ':': 278, ';': 278, '<': 584, '=': 584,
+    '>': 584, '?': 556, '@': 1015, '[': 278, '\\': 278, ']': 278, '^': 469,
+    '_': 556, '`': 333, '{': 334, '|': 260, '}': 334, '~': 584,
+    '\u2014': 1000, '\u2013': 556, '\u2018': 222, '\u2019': 222,
+    '\u201C': 333, '\u201D': 333, '\u2022': 350, '\u00A0': 278, '\u2011': 333 };
+  var LEBAR_BESAR = { A: 667, B: 667, C: 722, D: 722, E: 667, F: 611, G: 778,
+    H: 722, I: 278, J: 500, K: 667, L: 556, M: 833, N: 722, O: 778, P: 667,
+    Q: 778, R: 722, S: 667, T: 611, U: 722, V: 667, W: 944, X: 667, Y: 667, Z: 611 };
+  var LEBAR_KECIL = { a: 556, b: 556, c: 500, d: 556, e: 556, f: 278, g: 556,
+    h: 556, i: 222, j: 222, k: 500, l: 222, m: 833, n: 556, o: 556, p: 556,
+    q: 556, r: 333, s: 500, t: 278, u: 556, v: 500, w: 722, x: 500, y: 500, z: 500 };
+  function lebarPerkiraan(s) {
+    var total = 0;
+    for (var i = 0; i < s.length; i++) {
+      var c = s[i];
+      if (LEBAR_ARIAL[c] !== undefined) total += LEBAR_ARIAL[c];
+      else if (c >= '0' && c <= '9') total += 556;
+      else if (LEBAR_BESAR[c] !== undefined) total += LEBAR_BESAR[c];
+      else if (LEBAR_KECIL[c] !== undefined) total += LEBAR_KECIL[c];
+      else total += 556;
+    }
+    return total;
+  }
+  function ukuranFooter(teks) {
+    /* Awalan dihitung dengan nomor halaman dua digit agar aman. */
+    var lebar = lebarPerkiraan('Hal. 00 dari 00 | ' + teks);
+    var tersediaPt = LEBAR_TEKS / 20; /* twip ke pt */
+    var pilihan = [10, 9.5, 9, 8.5, 8, 7.5, 7];
+    for (var i = 0; i < pilihan.length; i++) {
+      if (lebar * pilihan[i] / 1000 * 1.04 <= tersediaPt) return pilihan[i];
+    }
+    return 7;
+  }
+  /* Frasa status tidak boleh pecah antarbaris (spasi tak terputus), dan
+     Ke-<n> memakai tanda hubung tak terputus. Tampilan sama, isi sama. */
+  function frasaTakPutus(teks) {
+    return teks
+      .replace(/DRAF \u2014 BELUM FINAL/g, 'DRAF\u00A0\u2014\u00A0BELUM\u00A0FINAL')
+      .replace(/DIBATALKAN \u2014 BUKAN DOKUMEN FINAL/g,
+        'DIBATALKAN\u00A0\u2014\u00A0BUKAN\u00A0DOKUMEN\u00A0FINAL')
+      .replace(/\bKe-(\d)/g, 'Ke\u2011$1');
+  }
   function footerXml(meta) {
-    var miring = { italic: true, size: 10 };
-    var teks = str(meta && meta.footerText).trim();
+    var teks = frasaTakPutus(str(meta && meta.footerText).trim());
+    var ukuran = ukuranFooter(teks);
+    var miring = { italic: true, size: ukuran };
     return '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>\n' +
       '<w:ftr ' + NS + '><w:p>' + pPrXml({ align: 'right' }) +
-      runXml({ text: 'Hal. ' }, miring) + fieldXml('PAGE') +
-      runXml({ text: ' dari ' }, miring) + fieldXml('NUMPAGES') +
+      runXml({ text: 'Hal.\u00A0' }, miring) + fieldXml('PAGE', ukuran) +
+      runXml({ text: '\u00A0dari\u00A0' }, miring) + fieldXml('NUMPAGES', ukuran) +
       (teks ? runXml({ text: ' | ' + teks }, miring) : '') +
       '</w:p></w:ftr>';
   }
