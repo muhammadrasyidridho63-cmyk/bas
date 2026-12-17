@@ -239,6 +239,44 @@ table.polos th, table.polos td { text-align: left; padding: .5rem .6rem; border-
 table.polos th { color: var(--hijau-900); font-size: .8rem; letter-spacing: .05em; text-transform: uppercase; }
 .gulir-x { overflow-x: auto; }
 
+
+/* ---------- Panel pemetaan rentang segmen (v1.2.2) ---------- */
+.panel-rentang {
+  position: sticky; top: calc(var(--tinggi-bilah, 3.5rem) + .5rem); z-index: 20;
+  background: var(--permukaan); border: 1px solid var(--garis); border-radius: var(--radius);
+  box-shadow: var(--bayang); padding: .85rem 1rem; margin: .8rem 0 1rem;
+}
+.panel-rentang-kepala { display: flex; align-items: center; gap: .7rem; flex-wrap: wrap; }
+.panel-rentang-kepala h3 { flex: 1; margin: 0; }
+.rentang-ringkasan { display: block; }
+.rentang-ringkasan[hidden] { display: none !important; }
+.panel-rentang-isi { display: block; }
+.panel-rentang-isi[hidden] { display: none !important; }
+.panel-rentang .tombol { min-height: 2.5rem; }
+.rentang-ladang { grid-template-columns: 8.5rem 8.5rem minmax(12rem, 1fr) auto; align-items: start; }
+.rentang-ladang .rentang-aksi { padding-top: 1.6rem; flex-wrap: nowrap; }
+.rentang-status { margin-top: .6rem; font-size: .92rem; }
+.rentang-status:empty { display: none; }
+.panel-rentang .galat-field { margin-top: .6rem; }
+.segmen .waktu { display: flex; flex-direction: column; gap: .35rem; align-items: flex-start; min-width: 7.5rem; }
+.rentang-batas { flex-wrap: nowrap; }
+.rentang-batas .tombol { min-height: 2.5rem; }
+.penanda-rentang { display: inline-block; }
+.penanda-rentang[hidden] { display: none !important; }
+.segmen.dalam-rentang { border-color: var(--emas); border-left: 4px solid var(--emas); background: #fdf8e7; }
+.segmen.baru-diubah { background: var(--kuning-latar); }
+@media (max-width: 920px) {
+  .rentang-ladang { grid-template-columns: 7rem 7rem minmax(0, 1fr); }
+  .rentang-ladang .rentang-aksi { grid-column: 1 / -1; padding-top: 0; }
+}
+@media (max-width: 640px) {
+  .rentang-ladang { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .rentang-ladang .rentang-label-isian { grid-column: 1 / -1; }
+  .rentang-ladang .rentang-aksi { display: flex; }
+  .rentang-ladang .rentang-aksi [data-act="terapkan-rentang"] { flex: 1; justify-content: center; }
+  .segmen .waktu { min-width: 0; }
+}
+
 /* ---------- Layar masuk / setup ---------- */
 .layar-tengah {
   min-height: 100vh; display: grid; place-items: center; padding: 1.2rem;

@@ -1,4 +1,4 @@
-/* BA Sidang v1.2.1 — frontend statis (GitHub Pages) untuk GAS REST.
+/* BA Sidang v1.2.2 — frontend statis (GitHub Pages) untuk GAS REST.
  * Kontrak: KONTRAK-INTEGRASI.md. Templat: window.BA_TEMPLATES (templates.js).
  * DOCX: window.BA_DOCX (docx.js). Tanpa CDN, tanpa mode demo, tanpa data nyata.
  *
@@ -12,7 +12,7 @@
 (function () {
   "use strict";
 
-  var VERSI_FRONTEND = "1.2.1";
+  var VERSI_FRONTEND = "1.2.2";
   var PG = window.BA_PENGAMANAN || null; /* js/pengamanan.js; hilang = fail-closed */
   var API = window.BA_API;
   var CFG = window.BA_CONFIG || {};
@@ -72,8 +72,9 @@
     versiDokumen: [],
     audioUrl: {},            /* id -> blob URL (memori saja) */
     audit: null,
-    terpilih: {},            /* segmen transkrip terpilih */
-    terapkan: {}             /* keadaan panel terapkan sesi ke dokumen */
+    terpilih: {},            /* segmen transkrip terpilih (checkbox Q&A saja) */
+    terapkan: {},            /* keadaan panel terapkan sesi ke dokumen */
+    rentang: null            /* panel pemetaan rentang segmen v1.2.2 (layar saja) */
   };
 
   function boot() { return S.boot || {}; }
@@ -2699,10 +2700,212 @@
     return ada;
   }
 
+
+  /* ---------------- Pemetaan rentang segmen (v1.2.2) ----------------
+     Kontrak UX Nara: satu label ke segmen berurutan lewat nomor Dari-Sampai
+     atau tombol Awal/Akhir per segmen. Terapkan hanya mengubah draf dan
+     menandai belum disimpan; simpan tetap lewat Simpan transkrip yang ada.
+     Checkbox Q&A (S.terpilih) tidak dibaca dan tidak diubah di sini.
+     Definisi hitungan tunggal untuk pratinjau/konfirmasi/toast:
+     berubah = kosong + berlabel lain (yang tertimpa); sama tidak berubah. */
+  function rentangBaru(jobId) {
+    return { jobId: jobId || "", dari: "", sampai: "", label: "", terbuka: true,
+      status: "", lihat: 0, galat: "", galatField: "", baru: {}, baruSegar: false };
+  }
+  function rentangIni(j) {
+    if (!S.rentang || S.rentang.jobId !== (j && j.id)) S.rentang = rentangBaru(j && j.id);
+    return S.rentang;
+  }
+  function ukurBilah() {
+    var b = $(".bilah");
+    if (b && b.offsetHeight && document.documentElement && document.documentElement.style)
+      document.documentElement.style.setProperty("--tinggi-bilah", b.offsetHeight + "px");
+  }
+  window.addEventListener("resize", debounce(ukurBilah, 120));
+
+  function labelTerpakai(j) {
+    var ada = [];
+    arr(j.segments).forEach(function (s) {
+      var l = teks(s.speaker).trim();
+      if (l && ada.indexOf(l) < 0) ada.push(l);
+    });
+    return ada;
+  }
+  function uraiNomorRentang(v) {
+    var t = teks(v).trim();
+    if (!/^[+-]?\d+$/.test(t)) return null;
+    return Number(t);
+  }
+  /* Rentang sah untuk pratinjau/sorot: bilangan bulat, dalam batas, tidak
+     terbalik. Di luar itu tidak ada sorot dan tidak ada perbaikan diam-diam. */
+  function rentangSah(j, r) {
+    var d = uraiNomorRentang(r.dari), s = uraiNomorRentang(r.sampai);
+    var total = arr(j.segments).length;
+    if (d === null || s === null || d < 1 || s < 1 || d > total || s > total || d > s) return null;
+    return { dari: d, sampai: s, totalSegmen: total };
+  }
+  function hitungRentang(j, dari, sampai, label) {
+    var h = { total: sampai - dari + 1, kosong: 0, berlabel: 0, sama: 0, timpa: 0, berubah: 0, rincian: [] };
+    var perLabel = {};
+    for (var i = dari - 1; i < sampai; i++) {
+      var lama = teks(arr(j.segments)[i].speaker);
+      if (!lama.trim()) h.kosong++;
+      else {
+        h.berlabel++;
+        if (label && lama === label) h.sama++;
+        else if (label) {
+          h.timpa++;
+          var kunci = lama.trim();
+          if (!perLabel[kunci]) { perLabel[kunci] = { label: kunci, jumlah: 0, urut: h.rincian.length }; h.rincian.push(perLabel[kunci]); }
+          perLabel[kunci].jumlah++;
+        }
+      }
+    }
+    h.berubah = h.kosong + h.timpa;
+    h.rincian.sort(function (a, b) { return b.jumlah - a.jumlah || a.urut - b.urut; });
+    return h;
+  }
+  function rincianLabelLama(h, gayaKonfirmasi) {
+    if (!h.rincian.length) return "";
+    var bagian = h.rincian.slice(0, 4).map(function (x) {
+      return gayaKonfirmasi ? "“" + x.label + "” (" + x.jumlah + ")" : "“" + x.label + "” " + x.jumlah;
+    });
+    if (h.rincian.length > 4) bagian.push("dan label lain");
+    return gayaKonfirmasi ? bagian.join(", ") : " (" + bagian.join(", ") + ")";
+  }
+  function labelMirip(j, label) {
+    if (!label) return "";
+    var norm = function (v) { return teks(v).trim().toLowerCase().replace(/\s+/g, " "); };
+    var ada = labelTerpakai(j);
+    for (var i = 0; i < ada.length; i++)
+      if (ada[i] !== label && norm(ada[i]) === norm(label)) return ada[i];
+    return "";
+  }
+  function teksPratinjauRentang(j, r) {
+    var sah = rentangSah(j, r);
+    if (!sah) return "";
+    var label = teks(r.label).trim();
+    var h = hitungRentang(j, sah.dari, sah.sampai, label);
+    var teksHasil;
+    if (!label) {
+      teksHasil = "Segmen " + sah.dari + "–" + sah.sampai + ": " + h.total + " segmen. " +
+        h.kosong + " belum berlabel, " + h.berlabel + " sudah berlabel.";
+    } else {
+      teksHasil = "Segmen " + sah.dari + "–" + sah.sampai + ": " + h.total + " segmen. " +
+        h.berubah + " akan berubah label, " + h.sama + " sudah berlabel sama, " + h.timpa + " berlabel lain" +
+        rincianLabelLama(h, false) + (h.timpa ? " dan akan ditimpa." : ".");
+      var mirip = labelMirip(j, label);
+      if (mirip) teksHasil += " Label ini mirip “" + mirip + "” yang sudah ada. Bila pembicaranya sama, " +
+        "pakai label yang sudah ada agar tidak terpecah.";
+    }
+    return teksHasil;
+  }
+  function ringkasanRentang(r) {
+    var d = teks(r.dari).trim(), s = teks(r.sampai).trim(), label = teks(r.label).trim();
+    if (!d || !s) return "Rentang belum dipilih.";
+    return "Rentang: segmen " + d + "–" + s + (label ? " · label “" + label + "”" : " · label belum dipilih");
+  }
+  function panelRentang(j) {
+    if (!arr(j.segments).length) return "";
+    var r = rentangIni(j), total = j.segments.length;
+    var status = r.status || teksPratinjauRentang(j, r);
+    var galatField = function (nama) { return r.galat && r.galatField === nama ? ' aria-invalid="true"' : ""; };
+    return '<div class="panel-rentang" id="panel-rentang">' +
+      '<div class="panel-rentang-kepala"><h3>Petakan rentang segmen</h3>' +
+      '<span class="rentang-ringkasan lembut kecil-teks" id="rentang-ringkasan"' + (r.terbuka ? " hidden" : "") + ">" +
+      esc(ringkasanRentang(r)) + "</span>" +
+      '<button type="button" class="tombol kecil" data-act="rentang-toggle" aria-expanded="' + !!r.terbuka +
+      '" aria-controls="panel-rentang-isi">' + (r.terbuka ? "Sembunyikan" : "Tampilkan") + "</button></div>" +
+      '<div class="panel-rentang-isi" id="panel-rentang-isi"' + (r.terbuka ? "" : " hidden") + ">" +
+      '<p class="lembut kecil-teks">Beri satu label pembicara ke segmen berurutan, mis. satu giliran bicara. ' +
+      "Centang segmen tetap hanya untuk sesi tanya-jawab.</p>" +
+      '<div class="ladang rentang-ladang">' +
+      '<div class="isian"><label for="rentang-dari">Dari segmen</label>' +
+      '<input type="number" id="rentang-dari" inputmode="numeric" min="1" max="' + total + '" step="1" value="' +
+      esc(r.dari) + '" aria-describedby="rentang-status"' + galatField("dari") + "></div>" +
+      '<div class="isian"><label for="rentang-sampai">Sampai segmen</label>' +
+      '<input type="number" id="rentang-sampai" inputmode="numeric" min="1" max="' + total + '" step="1" value="' +
+      esc(r.sampai) + '" aria-describedby="rentang-status"' + galatField("sampai") + "></div>" +
+      '<div class="isian rentang-label-isian"><label for="rentang-label">Label pembicara untuk rentang ini</label>' +
+      '<input type="text" id="rentang-label" list="dl-label-rentang" value="' + esc(r.label) +
+      '" placeholder="Pilih label yang sudah ada atau ketik label baru" ' +
+      'aria-describedby="bantuan-rentang-label rentang-status"' + galatField("label") + ">" +
+      '<div class="bantuan" id="bantuan-rentang-label">Pakai label yang sama untuk pembicara yang sama. ' +
+      "Perannya diatur di Pemetaan pembicara di atas.</div></div>" +
+      '<div class="aksi rentang-aksi">' +
+      '<button type="button" class="tombol utama-t" data-act="terapkan-rentang">Terapkan ke rentang</button>' +
+      '<button type="button" class="tombol polos" data-act="kosongkan-rentang">Kosongkan</button></div></div>' +
+      datalist("dl-label-rentang", labelTerpakai(j)) +
+      '<div class="rentang-status" id="rentang-status" aria-live="polite">' + esc(status) +
+      (r.status && r.lihat ? ' <button type="button" class="tombol kecil" data-act="rentang-lihat" data-nomor="' +
+        r.lihat + '">Lihat segmen ' + r.lihat + "</button>" : "") + "</div>" +
+      '<div class="galat-field" id="rentang-galat" role="alert"' + (r.galat ? "" : " hidden") + ">" + esc(r.galat) + "</div>" +
+      "</div></div>";
+  }
+  /* Segarkan pratinjau/sorot/penanda pada simpul yang ada, tanpa rerender:
+     fokus dan posisi gulir pengguna tidak diganggu saat mengetik/memilih. */
+  function segarkanRentang() {
+    var j = S.draf.job; if (!j) return;
+    var r = rentangIni(j), sah = rentangSah(j, r);
+    var statusEl = $("#rentang-status");
+    if (statusEl) {
+      var status = r.status || teksPratinjauRentang(j, r);
+      statusEl.innerHTML = esc(status) + (r.status && r.lihat
+        ? ' <button type="button" class="tombol kecil" data-act="rentang-lihat" data-nomor="' + r.lihat +
+          '">Lihat segmen ' + r.lihat + "</button>" : "");
+    }
+    var ringkas = $("#rentang-ringkasan");
+    if (ringkas) ringkas.textContent = ringkasanRentang(r);
+    $$(".segmen[data-nomor]").forEach(function (el) {
+      var n = Number(el.dataset.nomor);
+      var dalam = !!sah && n >= sah.dari && n <= sah.sampai;
+      if (el.classList) el.classList.toggle("dalam-rentang", dalam);
+      var awal = el.querySelector ? el.querySelector('[data-penanda="awal"]') : null;
+      var akhir = el.querySelector ? el.querySelector('[data-penanda="akhir"]') : null;
+      if (awal) awal.hidden = !(sah && n === sah.dari);
+      if (akhir) akhir.hidden = !(sah && n === sah.sampai);
+    });
+  }
+  function bersihkanGalatRentang() {
+    var r = S.rentang; if (!r) return;
+    r.galat = ""; r.galatField = "";
+    var g = $("#rentang-galat");
+    if (g) { g.textContent = ""; g.hidden = true; }
+    ["dari", "sampai", "label"].forEach(function (nama) {
+      var el = $("#rentang-" + nama);
+      if (el && el.removeAttribute) el.removeAttribute("aria-invalid");
+    });
+  }
+  function galatRentang(pesan, field) {
+    var r = rentangIni(S.draf.job);
+    r.galat = pesan; r.galatField = field;
+    var g = $("#rentang-galat");
+    if (g) { g.textContent = pesan; g.hidden = false; }
+    ["dari", "sampai", "label"].forEach(function (nama) {
+      var el = $("#rentang-" + nama);
+      if (!el) return;
+      if (nama === field) { if (el.setAttribute) el.setAttribute("aria-invalid", "true"); }
+      else if (el.removeAttribute) el.removeAttribute("aria-invalid");
+    });
+    var sasaran = $("#rentang-" + field);
+    if (sasaran && sasaran.focus) sasaran.focus();
+  }
+  function bacaPanelRentang() {
+    var r = rentangIni(S.draf.job);
+    var d = $("#rentang-dari"), s = $("#rentang-sampai"), l = $("#rentang-label");
+    if (d) r.dari = d.value;
+    if (s) r.sampai = s.value;
+    if (l) r.label = l.value;
+    return r;
+  }
+
   function gambarJob() {
     var j = S.draf.job;
     if (!j) return;
     S.gambarUlang = gambarJob;
+    var rentang = rentangIni(j);
+    /* Sorot baru-diubah hanya sampai rerender berikutnya. */
+    if (!rentang.baruSegar) rentang.baru = {};
     var a = audioDari(j.audioId);
     var luar = !polaDummy(nomorJob(j));
     var kontrol = kontrolJobIni(j);
@@ -2755,12 +2958,25 @@
       '<section class="kartu"><div class="bagian-judul" style="margin-top:0"><h2 style="flex:1;margin:0">Segmen mentah (' + j.segments.length + ")</h2>" +
       tombolTambah("Segmen manual", "job", "segments", "segmen") + "</div>" +
       '<p class="lembut kecil-teks">Centang segmen untuk dijadikan satu sesi tanya-jawab. Satu segmen mesin tidak dianggap pasti satu giliran; teks dan label dapat dikoreksi.</p>' +
+      panelRentang(j) +
       (j.segments.length ? j.segments.map(function (s, i) {
-        var x = "segments." + i;
-        return '<div class="segmen">' +
-          '<div class="waktu"><div class="centang" style="padding:0"><input type="checkbox" data-pilih="' + esc(s.id || i) + '"' +
-          (S.terpilih[s.id || i] ? " checked" : "") + ' aria-label="Pilih segmen ' + (i + 1) + '"></div>' +
+        var x = "segments." + i, nomor = i + 1, sahRentang = rentangSah(j, rentang);
+        var dalamRentang = !!sahRentang && nomor >= sahRentang.dari && nomor <= sahRentang.sampai;
+        return '<div class="segmen' + (dalamRentang ? " dalam-rentang" : "") +
+          (rentang.baru[nomor] ? " baru-diubah" : "") + '" data-nomor="' + nomor + '">' +
+          '<div class="waktu"><div><span class="lencana abu">Segmen ' + nomor + "</span></div>" +
+          '<div class="centang" style="padding:0"><input type="checkbox" data-pilih="' + esc(s.id || i) + '"' +
+          (S.terpilih[s.id || i] ? " checked" : "") + ' aria-label="Pilih segmen ' + nomor + '"></div>' +
           '<button type="button" class="tombol kecil" data-act="putar-pada" data-audio="' + esc(j.audioId) + '" data-detik="' + esc(s.start || 0) + '">▶ ' + esc(fmtDetik(s.start)) + "</button>" +
+          '<div class="aksi rentang-batas">' +
+          '<button type="button" class="tombol kecil" data-act="rentang-awal" data-nomor="' + nomor +
+          '" aria-label="Jadikan segmen ' + nomor + ' awal rentang">Awal</button>' +
+          '<button type="button" class="tombol kecil" data-act="rentang-akhir" data-nomor="' + nomor +
+          '" aria-label="Jadikan segmen ' + nomor + ' akhir rentang">Akhir</button></div>' +
+          '<div><span class="lencana kuning penanda-rentang" data-penanda="awal"' +
+          (sahRentang && nomor === sahRentang.dari ? "" : " hidden") + '>Awal rentang</span> ' +
+          '<span class="lencana kuning penanda-rentang" data-penanda="akhir"' +
+          (sahRentang && nomor === sahRentang.sampai ? "" : " hidden") + ">Akhir rentang</span></div>" +
           '<div class="lembut kecil-teks">s.d. ' + esc(fmtDetik(s.end)) + "</div>" +
           (teks(s.speaker).trim() ? "" : '<div class="lembut kecil-teks"><strong>Pembicara belum dipilih</strong></div>') + "</div>" +
           '<div class="isi-seg"><div class="ladang">' +
@@ -2801,6 +3017,8 @@
       "Editor manual di atas berfungsi penuh. Bila kelak diaktifkan, perapian wajib mempertahankan substansi, negasi, ketidakpastian, nama, angka, tanggal, dan inkonsistensi, " +
       "menampilkan perbedaan mentah-usulan, dan menunggu persetujuan Anda per pasangan.</div>" +
       '<button type="button" class="tombol" disabled aria-disabled="true">Perapian AI belum tersedia</button></section>');
+    rentang.baruSegar = false;
+    ukurBilah();
   }
 
   document.addEventListener("input", function (e) {
@@ -2815,6 +3033,136 @@
     if (el.dataset && el.dataset.pilih !== undefined) S.terpilih[el.dataset.pilih] = el.checked;
     if (el.dataset && el.dataset.peta !== undefined) rerender();
   });
+
+
+  document.addEventListener("input", function (e) {
+    var el = e.target;
+    if (!el || ["rentang-dari", "rentang-sampai", "rentang-label"].indexOf(el.id) < 0 || !S.draf.job) return;
+    var r = rentangIni(S.draf.job);
+    if (el.id === "rentang-dari") r.dari = el.value;
+    else if (el.id === "rentang-sampai") r.sampai = el.value;
+    else r.label = el.value;
+    r.status = ""; r.lihat = 0;
+    bersihkanGalatRentang();
+    segarkanRentang();
+  });
+  document.addEventListener("keydown", function (e) {
+    var el = e.target;
+    /* Enter di Dari/Sampai menerapkan; Enter di Label memilih saran datalist. */
+    if (!el || (el.id !== "rentang-dari" && el.id !== "rentang-sampai") || e.key !== "Enter") return;
+    e.preventDefault();
+    if (AKSI["terapkan-rentang"]) AKSI["terapkan-rentang"](el);
+  });
+
+  AKSI["rentang-awal"] = function (el) { tetapkanBatasRentang("dari", el.dataset.nomor); };
+  AKSI["rentang-akhir"] = function (el) { tetapkanBatasRentang("sampai", el.dataset.nomor); };
+  function tetapkanBatasRentang(field, nomor) {
+    if (!S.draf.job || !polaDummy(nomorJob(S.draf.job))) return;
+    var r = rentangIni(S.draf.job);
+    r[field] = teks(nomor);
+    r.status = ""; r.lihat = 0;
+    var isianEl = $("#rentang-" + field);
+    if (isianEl) isianEl.value = r[field];
+    bersihkanGalatRentang();
+    segarkanRentang(); /* fokus tetap di tombol segmen yang ditekan */
+  }
+  AKSI["rentang-toggle"] = function (el) {
+    if (!S.draf.job) return;
+    var r = bacaPanelRentang();
+    r.terbuka = !r.terbuka;
+    var isi = $("#panel-rentang-isi"), ringkas = $("#rentang-ringkasan");
+    if (isi) isi.hidden = !r.terbuka;
+    if (ringkas) { ringkas.textContent = ringkasanRentang(r); ringkas.hidden = r.terbuka; }
+    el.textContent = r.terbuka ? "Sembunyikan" : "Tampilkan";
+    if (el.setAttribute) el.setAttribute("aria-expanded", String(!!r.terbuka));
+  };
+  AKSI["kosongkan-rentang"] = function () {
+    if (!S.draf.job) return;
+    var r = rentangIni(S.draf.job);
+    r.dari = ""; r.sampai = ""; r.label = ""; r.status = ""; r.lihat = 0;
+    ["dari", "sampai", "label"].forEach(function (nama) {
+      var el = $("#rentang-" + nama); if (el) el.value = "";
+    });
+    bersihkanGalatRentang();
+    segarkanRentang();
+  };
+  AKSI["rentang-lihat"] = function (el) {
+    var sasaran = $('.segmen[data-nomor="' + Number(el.dataset.nomor) + '"]');
+    if (sasaran && sasaran.scrollIntoView) sasaran.scrollIntoView({ block: "center" });
+  };
+  AKSI["terapkan-rentang"] = function () {
+    var j = S.draf.job;
+    if (!j || !arr(j.segments).length) return;
+    if (!polaDummy(nomorJob(j))) return; /* panel nonaktif di luar pola dummy */
+    var r = bacaPanelRentang();
+    var total = j.segments.length;
+    var dari = uraiNomorRentang(r.dari), sampai = uraiNomorRentang(r.sampai);
+    var label = teks(r.label).trim();
+    /* Validasi tanpa perbaikan diam-diam: nol segmen berubah saat galat. */
+    if (dari === null || sampai === null)
+      return galatRentang("Isi nomor segmen awal dan akhir terlebih dahulu.", dari === null ? "dari" : "sampai");
+    if (dari < 1 || dari > total)
+      return galatRentang("Nomor segmen harus antara 1 dan " + total + ".", "dari");
+    if (sampai < 1 || sampai > total)
+      return galatRentang("Nomor segmen harus antara 1 dan " + total + ".", "sampai");
+    if (dari > sampai)
+      return galatRentang("Segmen awal (" + dari + ") lebih besar dari segmen akhir (" + sampai +
+        "). Periksa kembali nomornya; rentang tidak ditukar otomatis.", "dari");
+    if (!label)
+      return galatRentang("Isi label pembicara untuk rentang ini terlebih dahulu.", "label");
+    bersihkanGalatRentang();
+    var h = hitungRentang(j, dari, sampai, label);
+    if (!h.berubah) {
+      r.status = h.total + " segmen (" + dari + "–" + sampai + ") sudah berlabel “" + label +
+        "”; tidak ada yang diubah.";
+      r.lihat = 0;
+      segarkanRentang();
+      toast(r.status);
+      return;
+    }
+    if (h.timpa && !confirm(
+      "Terapkan label “" + label + "” ke segmen " + dari + "–" + sampai + " (" + h.total + " segmen)?\n\n" +
+      h.berubah + " segmen akan berubah label. " + h.timpa +
+      " segmen sudah berlabel lain dan akan ditimpa: " + rincianLabelLama(h, true) + ". " +
+      h.sama + " segmen sudah berlabel sama.\n\n" +
+      "Perubahan ini baru berlaku setelah Anda menekan Simpan transkrip. Timpa label segmen itu?")) {
+      r.status = "Penerapan dibatalkan; tidak ada segmen yang diubah.";
+      r.lihat = 0;
+      segarkanRentang();
+      return;
+    }
+    /* Isian kartu lain yang belum dipakai jangan terbuang oleh rerender. */
+    var penanya = $("#sesi-penanya"), impor = $("#impor-teks");
+    var nilaiPenanya = penanya ? penanya.value : null;
+    var nilaiImpor = impor ? impor.value : null;
+    var berubahNomor = [];
+    for (var i = dari - 1; i < sampai; i++) {
+      if (teks(j.segments[i].speaker) !== label) {
+        j.segments[i].speaker = label;
+        berubahNomor.push(i + 1);
+      }
+    }
+    tandaiKotor(true); /* draf saja: tanpa API, tanpa simpan otomatis */
+    var berikut = sampai + 1 <= total ? sampai + 1 : 0;
+    var pesan = "Label “" + label + "” diterapkan ke " + berubahNomor.length + " segmen (" +
+      dari + "–" + sampai + ")." + (h.sama ? " " + h.sama + " segmen sudah berlabel sama." : "") +
+      " Belum tersimpan — tekan Simpan transkrip.";
+    r.baru = {};
+    berubahNomor.forEach(function (n) { r.baru[n] = true; });
+    r.baruSegar = true;
+    r.status = pesan + (berikut ? " Rentang berikutnya mulai dari segmen " + berikut + "."
+      : " Tidak ada segmen berikutnya.");
+    r.lihat = berubahNomor[0] || 0;
+    r.dari = berikut ? String(berikut) : "";
+    r.sampai = ""; r.label = "";
+    rerender(); /* baris pemetaan label baru langsung muncul di kartu Pemetaan */
+    var penanyaBaru = $("#sesi-penanya"), imporBaru = $("#impor-teks");
+    if (penanyaBaru && nilaiPenanya !== null) penanyaBaru.value = nilaiPenanya;
+    if (imporBaru && nilaiImpor !== null) imporBaru.value = nilaiImpor;
+    var tombol = $('[data-act="terapkan-rentang"]');
+    if (tombol && tombol.focus) tombol.focus();
+    toast(pesan);
+  };
 
   AKSI["jalankan-job"] = function (el) {
     var j = S.draf.job;
@@ -2855,7 +3203,9 @@
         sibuk("");
         perbaruiBoot({ jobs: d.jobs });
         if (d.job) { S.draf.job = lengkapiJob(clone(d.job)); API.isiCache("jobGet", { id: j.id }, { job: clone(d.job) }); }
-        tandaiKotor(false); toast("Transkrip, pemetaan, dan sesi tersimpan."); rerender(); jadwalPolling(j.id);
+        tandaiKotor(false);
+        if (S.rentang) { S.rentang.status = ""; S.rentang.lihat = 0; }
+        toast("Transkrip, pemetaan, dan sesi tersimpan."); rerender(); jadwalPolling(j.id);
       }).catch(function (e) { el.disabled = false; sibuk(""); galatToast(e); });
   };
 
