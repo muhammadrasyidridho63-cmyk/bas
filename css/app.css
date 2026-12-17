@@ -277,6 +277,32 @@ table.polos th { color: var(--hijau-900); font-size: .8rem; letter-spacing: .05e
   .rentang-ladang .rentang-aksi { display: flex; }
   .rentang-ladang .rentang-aksi [data-act="terapkan-rentang"] { flex: 1; justify-content: center; }
   .segmen .waktu { min-width: 0; }
+  /* Panel ponsel v1.2.4 (kontrak Nara K4/K6/K8): terlipat ringkas sticky
+     (rancangan +-109px: padding .65rem x2 + border 2 + tombol 44 +
+     gap .35rem + ringkasan 2 baris .85rem/1.35), terbuka dibatasi 70dvh
+     dan digulir di dalam panel. Desktop tidak disentuh aturan ini. */
+  .panel-rentang {
+    min-width: 0; max-width: 100%; padding: .65rem .8rem;
+    max-height: min(70vh, calc(100vh - var(--tinggi-bilah, 3.5rem) - 1rem));
+    max-height: min(70dvh, calc(100dvh - var(--tinggi-bilah, 3.5rem) - 1rem));
+    overflow-y: auto; overscroll-behavior: contain;
+  }
+  .panel-rentang-kepala { gap: .35rem .6rem; }
+  .panel-rentang-kepala h3 { min-width: 0; order: 1; overflow-wrap: anywhere; }
+  .panel-rentang-kepala [data-act="rentang-toggle"] {
+    order: 2; flex: 0 0 auto; white-space: nowrap; justify-content: center;
+  }
+  .rentang-ringkasan {
+    order: 3; flex: 1 1 100%; min-width: 0; line-height: 1.35;
+    overflow-wrap: anywhere; overflow: hidden;
+    display: -webkit-box; -webkit-box-orient: vertical;
+    -webkit-line-clamp: 2; line-clamp: 2;
+  }
+  .panel-rentang .tombol { min-height: 44px; }
+  .rentang-batas { gap: 8px; }
+  .rentang-batas .tombol { min-height: 44px; min-width: 44px; justify-content: center; }
+  .panel-rentang input { min-height: 44px; font-size: 16px; min-width: 0; }
+  .rentang-ladang .rentang-aksi { flex-wrap: wrap; }
 }
 
 /* ---------- Layar masuk / setup ---------- */

@@ -1,4 +1,4 @@
-/* BA Sidang v1.2.3 — frontend statis (GitHub Pages) untuk GAS REST.
+/* BA Sidang v1.2.4 — frontend statis (GitHub Pages) untuk GAS REST.
  * Kontrak: KONTRAK-INTEGRASI.md. Templat: window.BA_TEMPLATES (templates.js).
  * DOCX: window.BA_DOCX (docx.js). Tanpa CDN, tanpa mode demo, tanpa data nyata.
  *
@@ -12,7 +12,7 @@
 (function () {
   "use strict";
 
-  var VERSI_FRONTEND = "1.2.3";
+  var VERSI_FRONTEND = "1.2.4";
   var PG = window.BA_PENGAMANAN || null; /* js/pengamanan.js; hilang = fail-closed */
   var API = window.BA_API;
   var CFG = window.BA_CONFIG || {};
@@ -2957,8 +2957,18 @@
      Perbandingan label mengabaikan spasi tepi di kedua sisi: label lama
      yang hanya beda spasi tepi bukan tertimpa dan tidak ditulis ulang;
      label yang diterapkan selalu hasil pangkas spasi tepi. */
+  /* Layar sempit untuk panel rentang (kontrak Nara K1/K2): breakpoint yang
+     sama dengan CSS, <=640px. Tanpa matchMedia bawaan terbuka seperti
+     v1.2.3. Hanya dibaca saat state panel dibuat (sekali per pekerjaan);
+     resize sesudahnya tidak mengubah pilihan pengguna (K11). */
+  function layarSempitRentang() {
+    try {
+      return !!(window.matchMedia && window.matchMedia("(max-width: 640px)").matches);
+    } catch (e) { return false; }
+  }
   function rentangBaru(jobId) {
-    return { jobId: jobId || "", dari: "", sampai: "", label: "", terbuka: true,
+    return { jobId: jobId || "", dari: "", sampai: "", label: "",
+      terbuka: !layarSempitRentang(),
       status: "", lihat: 0, galat: "", galatField: "", baru: {}, baruSegar: false };
   }
   function rentangIni(j) {
@@ -3049,19 +3059,37 @@
     }
     return teksHasil;
   }
+  /* Ringkasan panel terlipat (K5/K7): informatif untuk keadaan parsial dan
+     terbalik karena Awal/Akhir bekerja tanpa membuka panel; galat yang
+     belum beres ditandai awalan agar tidak hilang di balik lipatan. Format
+     rentang lengkap sama seperti v1.2.3. */
   function ringkasanRentang(r) {
     var d = teks(r.dari).trim(), s = teks(r.sampai).trim(), label = teks(r.label).trim();
-    if (!d || !s) return "Rentang belum dipilih.";
-    return "Rentang: segmen " + d + "–" + s + (label ? " · label “" + label + "”" : " · label belum dipilih");
+    var inti;
+    if (!d && !s) inti = "Rentang belum dipilih.";
+    else if (d && !s) inti = "Awal: segmen " + d + " · akhir belum dipilih";
+    else if (!d && s) inti = "Akhir: segmen " + s + " · awal belum dipilih";
+    else {
+      var dn = uraiNomorRentang(d), sn = uraiNomorRentang(s);
+      if (dn !== null && sn !== null && dn > sn)
+        inti = "Rentang terbalik: segmen " + d + "–" + s + " — buka panel untuk perbaiki.";
+      else
+        inti = "Rentang: segmen " + d + "–" + s + (label ? " · label “" + label + "”" : " · label belum dipilih");
+    }
+    return (r.galat ? "Ada galat — " : "") + inti;
+  }
+  function segarkanRingkasanRentang(r) {
+    var ringkas = $("#rentang-ringkasan");
+    if (ringkas) ringkas.textContent = ringkasanRentang(r);
   }
   function panelRentang(j) {
     if (!arr(j.segments).length) return "";
     var r = rentangIni(j), total = j.segments.length;
     var status = r.status || teksPratinjauRentang(j, r);
     var galatField = function (nama) { return r.galat && r.galatField === nama ? ' aria-invalid="true"' : ""; };
-    return '<div class="panel-rentang" id="panel-rentang">' +
-      '<div class="panel-rentang-kepala"><h3>Petakan rentang segmen</h3>' +
-      '<span class="rentang-ringkasan lembut kecil-teks" id="rentang-ringkasan"' + (r.terbuka ? " hidden" : "") + ">" +
+    return '<div class="panel-rentang" id="panel-rentang" role="region" aria-labelledby="panel-rentang-judul">' +
+      '<div class="panel-rentang-kepala"><h3 id="panel-rentang-judul">Petakan rentang segmen</h3>' +
+      '<span class="rentang-ringkasan lembut kecil-teks" id="rentang-ringkasan" aria-live="polite" aria-atomic="true"' + (r.terbuka ? " hidden" : "") + ">" +
       esc(ringkasanRentang(r)) + "</span>" +
       '<button type="button" class="tombol kecil" data-act="rentang-toggle" aria-expanded="' + !!r.terbuka +
       '" aria-controls="panel-rentang-isi">' + (r.terbuka ? "Sembunyikan" : "Tampilkan") + "</button></div>" +
@@ -3118,6 +3146,7 @@
   function bersihkanGalatRentang() {
     var r = S.rentang; if (!r) return;
     r.galat = ""; r.galatField = "";
+    segarkanRingkasanRentang(r);
     var g = $("#rentang-galat");
     if (g) { g.textContent = ""; g.hidden = true; }
     ["dari", "sampai", "label"].forEach(function (nama) {
@@ -3128,6 +3157,7 @@
   function galatRentang(pesan, field) {
     var r = rentangIni(S.draf.job);
     r.galat = pesan; r.galatField = field;
+    segarkanRingkasanRentang(r);
     var g = $("#rentang-galat");
     if (g) { g.textContent = pesan; g.hidden = false; }
     ["dari", "sampai", "label"].forEach(function (nama) {
